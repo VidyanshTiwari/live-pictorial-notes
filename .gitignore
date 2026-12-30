@@ -1,0 +1,9 @@
+.env
+node_modules/
+*.log
+audio-testing-system-1/models/
+audio-testing-system-1/lecture-benchmark-runs/
+character-build/
+speech-build/
+.pnpm-store/
+Live-Pictorial-Notes-Public.zip

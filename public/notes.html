@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Live Pictorial Notes · Reader</title>
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/science.js" defer></script>
+  <script src="/character-settings.js" defer></script>
+  <script src="/character-ui.js" defer></script>
+  <script src="/lecture-review.js" defer></script>
+  <script src="/visuals.js" defer></script>
+  <script src="/story.js" defer></script>
+  <script src="/reader-pages.js" defer></script>
+  <script src="/notes.js" defer></script>
+</head>
+<body class="reader-body">
+  <header class="reader-header">
+    <div><div class="eyebrow">NOTES READER</div><h1 id="reader-title">Lecture notes</h1></div>
+    <div class="header-actions" data-theme-host><button class="secondary theme-toggle" data-character-settings>Characters</button><span class="tag" id="reader-status">Live workspace</span></div>
+  </header>
+  <div class="reader-tools">
+    <div class="view-switch" aria-label="Reading view">
+      <button id="flip" type="button">Flipbook</button>
+      <button id="continuous" type="button">Continuous</button>
+    </div>
+    <button class="secondary" id="latest" type="button">Go to latest</button>
+    <label><input type="checkbox" id="narrate" checked> Stickman narration</label>
+    <label><input type="checkbox" id="shorten"> Short explanations</label>
+    <label><input type="checkbox" id="jokes" checked> Character comments</label>
+  </div>
+  <main id="reader" class="reader" aria-live="polite"></main>
+  <aside id="new-pages" class="new-pages" role="status" hidden><span id="new-pages-message"></span><button class="primary" id="jump-latest" type="button">Move to newest page</button><button class="text-button" id="dismiss-pages" type="button">Dismiss</button></aside>
+  <footer class="reader-footer" id="reader-footer">
+    <button class="secondary" id="prev">Previous</button>
+    <span id="page-number">Page 0 of 0</span>
+    <button class="secondary" id="next">Next</button>
+    <span id="speaker-name" class="speaker-name"></span>
+  </footer>
+  <div id="continuous-speaker" class="continuous-speaker" hidden></div>
+  <aside id="character-dock" class="character-dock" aria-live="polite" hidden>
+    <div id="dock-content"></div><button id="dismiss-comment" type="button" aria-label="Dismiss character comment">×</button>
+  </aside>
+</body>
+</html>

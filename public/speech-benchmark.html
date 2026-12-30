@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Compare speech models</title><script src="/theme.js"></script><link rel="stylesheet" href="/style.css">
+<script src="/benchmark-utils.js" defer></script><script src="/speech-benchmark.js" defer></script></head>
+<body class="reader-body"><main class="content" style="max-width:850px;margin:auto"><div class="header-actions" data-theme-host></div>
+<div class="eyebrow">SPEECH LAB</div><h1>Compare speech models</h1>
+<p>Use a short recording you have permission to process. Audio stays on this device. Models download from Hugging Face on first use.</p>
+<p><a href="/audio-testing-system-1.html">View audio testing system 1 and listen to the test recording</a></p>
+<p><a href="/model-accuracy.html">Read the Base and Small accuracy and duration tests</a></p>
+<section class="panel"><label class="field">Audio file<input id="audio-file" type="file" accept="audio/*"></label>
+<label class="field">Correct transcript for comparison<textarea id="reference" rows="5" placeholder="Type exactly what was said"></textarea></label>
+<label class="field">Language<select id="lang"><option value="auto">Auto detect / mixed</option><option value="en-IN">English</option><option value="hi-IN">Hindi</option></select></label>
+<label class="field">Optional cloud provider terms, comma separated<input id="terms" placeholder="Lecture vocabulary"></label>
+<p class="hint">Local Whisper comparisons do not use these terms. For local spelling suggestions, use Subject vocabulary &amp; scientific review in the lecture workspace.</p>
+<p>Choose models to run. Small can take considerably longer and uses more memory.</p>
+<label><input type="checkbox" value="tiny" class="model" checked> Tiny</label>
+<label><input type="checkbox" value="base" class="model" checked> Base</label>
+<label><input type="checkbox" value="small" class="model"> Small</label>
+<details class="science-tools"><summary>Optional cloud comparison</summary>
+<p>Requires the local Node server and configured provider credentials. Selected providers receive the recording and may charge for usage. The static website cannot run cloud comparisons.</p>
+<div id="cloud-options">Checking local provider availability…</div>
+<label><input id="cloud-consent" type="checkbox"> I have permission to send this audio and accept possible provider charges.</label></details>
+<div class="toolbar"><button id="run" class="primary">Run comparison</button><button id="cancel" class="secondary" disabled>Cancel</button></div>
+<p id="status" role="status"></p></section><section id="results" aria-live="polite"></section>
+<p><a href="/">Return to workspace</a></p></main></body></html>

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Audio testing system 1</title><script src="/theme.js"></script><link rel="stylesheet" href="/style.css"></head>
+<body class="reader-body"><main class="content" style="max-width:850px;margin:auto">
+<div class="header-actions" data-theme-host></div><div class="eyebrow">SPEECH LAB</div>
+<h1>Audio testing system 1</h1>
+<p>Three synthetic voices read a classroom exchange. The same recording was tested three times with frozen models.</p>
+<section class="panel"><h2>Listen to the test recording</h2>
+<audio controls preload="none" src="/audio-test-classroom.wav" style="width:100%"></audio>
+<p>Teacher and two students discuss evaporation. Two additional scripts were tested separately.</p></section>
+<section class="panel"><h2>Results</h2>
+<div style="overflow-x:auto"><table class="benchmark-table"><thead><tr><th>Main recording</th><th>Whisper</th><th>Sherpa + Whisper</th></tr></thead><tbody>
+<tr><td>Word error</td><td>0.00%</td><td>1.28%</td></tr>
+<tr><td>Speaker error</td><td>25.45%</td><td>26.59%</td></tr>
+<tr><td>Teacher/student role accuracy</td><td>74.55%</td><td>80.22%</td></tr>
+<tr><td>Processing time</td><td>6.13 s</td><td>13.18 s</td></tr>
+</tbody></table></div>
+<p>On two held-out scripts, word error averaged 3.66% for both. Speaker error was 25.59% for Whisper and 36.94% for Sherpa + Whisper.</p></section>
+<section class="panel"><h2>What this means</h2>
+<p>Whisper remains the default. On the local server, you can enable experimental speaker hints alongside transcription. The hosted static site cannot run the local diarizer.</p>
+<p>These are synthetic, clean, non-overlapping voices. Repeated runs do not represent independent classrooms. The baseline receives reference speech intervals for scoring only. The candidate guesses speaker labels, and the role test assumes the first voice is the teacher. Model loading is excluded from timing.</p>
+<p>For a real classroom, test with permission using separate recordings with manually checked transcripts and speaker turns.</p></section>
+<p><a href="/speech-benchmark.html">Compare speech models</a> · <a href="/">Return to workspace</a></p>
+</main></body></html>

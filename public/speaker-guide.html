@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Speaker and speech guide</title><script src="/theme.js"></script><link rel="stylesheet" href="/style.css"></head>
+<body class="reader-body"><main class="content" style="max-width:850px;margin:auto">
+<div class="header-actions" data-theme-host></div><div class="eyebrow">SPEECH LAB</div>
+<h1>Speech and speaker guide</h1>
+<section class="panel"><h2>Recommended settings</h2>
+<p>Use Whisper Base for responsive live notes. Select Small if you want to try a slower transcription model. Check scientific terms and equations in Subject vocabulary &amp; scientific review.</p>
+<p>Experimental speaker hints use 3D-Speaker CAM++ when installed, with TitaNet Small as a fallback. Labels restart for each audio chunk. They do not identify teachers or students. Review uncertain passages yourself.</p></section>
+<section class="panel"><h2>What the lecture tests showed</h2>
+<p>Seven speaker models processed the same 5½-minute classroom clip. CAM++ had the lowest average disagreement with the others, at 21.3%. Models predicted 12–25 speakers, which may indicate over-segmentation. On the chemistry clip all seven predicted one speaker.</p>
+<p>Base processed the classroom clip in 44.8 seconds and Small in 103.3 seconds on the test computer. These times vary by device. Without checked transcripts and speaker labels, neither accuracy nor teacher identification is established.</p></section>
+<section class="panel"><h2>Using speaker hints</h2>
+<p>The hosted website supports browser transcription and scientific review. Speaker hints currently require the local Node server and installed models. On your computer, open the project folder and follow the speaker setup in README.md. Start the local server and open <strong>http://localhost:3000</strong>. Then enable Experimental speaker hints in the lecture workspace.</p>
+<p>Audio chunks for this option go to your local server. The hosted page cannot access your computer’s local models. If a speaker model fails, the server tries the installed fallback while transcription continues.</p></section>
+<p><a href="/">Return to workspace</a> · <a href="/model-accuracy.html">Speech accuracy results</a></p>
+</main></body></html>

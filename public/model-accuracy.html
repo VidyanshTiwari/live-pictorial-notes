@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Speech accuracy results</title><script src="/theme.js"></script><link rel="stylesheet" href="/style.css"></head>
+<body class="reader-body"><main class="content" style="max-width:850px;margin:auto">
+<div class="header-actions" data-theme-host></div><div class="eyebrow">SPEECH LAB</div>
+<h1>Speech accuracy results</h1>
+<p>We compared Whisper Base and Small locally using three clean synthetic classroom recordings. These results are preliminary.</p>
+<section class="panel"><h2>Word error rate</h2><p>Lower is better. Each clip was transcribed once per model in 12-second chunks.</p>
+<div style="overflow-x:auto"><table class="benchmark-table"><thead><tr><th>Recording</th><th>Base</th><th>Small</th></tr></thead><tbody>
+<tr><td>Evaporation</td><td>7.69%</td><td>0.00%</td></tr>
+<tr><td>Photosynthesis</td><td>7.32%</td><td>2.44%</td></tr>
+<tr><td>Chemistry formulas</td><td>42.62%</td><td>36.07%</td></tr>
+</tbody></table></div>
+<p>Word error counts insertions, deletions and substitutions against the written reference. Spoken letter names and equivalent written formulas can score differently. A low word error rate does not guarantee correct formulas.</p></section>
+<section class="panel"><h2>Longer playback test</h2>
+<p>We repeated the chemistry audio to make a 121.3-second throughput test on the local Node CPU runtime.</p>
+<div style="overflow-x:auto"><table class="benchmark-table"><thead><tr><th>Measure</th><th>Base</th><th>Small</th></tr></thead><tbody>
+<tr><td>Processing time</td><td>13.3 s</td><td>59.6 s</td></tr>
+<tr><td>Peak process memory</td><td>690 MiB</td><td>1,326 MiB</td></tr>
+</tbody></table></div>
+<p>Small was faster than real time on this computer’s native CPU test. Browser performance can be slower, especially with other tabs open. The repeated clip measures throughput only.</p></section>
+<section class="panel"><h2>How confident are we?</h2>
+<p>Small won on these three synthetic clips. We have no reliable accuracy estimate for real lectures, Indian accents, mixed languages, noise or overlapping speech. The chemistry result shows substantial errors remain.</p>
+<p>Base stays the default for responsiveness. Select Small in the lecture workspace to try it. Compare both on your own recordings with a checked reference transcript.</p></section>
+<section class="panel"><h2>Scientific correction</h2>
+<p>In the lecture workspace open <strong>Subject vocabulary &amp; scientific review</strong>. Choose a subject, add terms or custom corrections, and select changes to apply. The original text is retained. A named compound followed by a conflicting formula is flagged for review.</p>
+<p>Suggestions run locally and do not retrain Whisper. Check formulas against the lecture before accepting them.</p></section>
+<p><a href="/speech-benchmark.html">Compare your recordings</a> · <a href="/">Return to workspace</a></p>
+</main></body></html>
