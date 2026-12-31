@@ -161,7 +161,7 @@ function updateFinalPending(){
 }
 function openFinalReview(){
   if(listening||localSpeech||recorder||browserRec){toast('Stop capture before reviewing final notes.');return}
-  ensureReview(current);reviewDraft=structuredClone(current.reviewSegments);finalPage=0;summaryEnabled=false;summaryDraft='';
+  ensureReview(current);reviewDraft=structuredClone(current.reviewSegments);finalPage=0;summaryEnabled=!!current.includeSummary;summaryDraft=summaryEnabled?LectureMaterials.summarize(LectureReview.accepted(reviewDraft)):'';
   if(!reviewDraft.length){toast('Add a passage first.');return}
   $('#final-review-content').innerHTML=finalReviewHtml();updateFinalPending();$('#final-review').showModal();
 }
@@ -309,6 +309,7 @@ function workspace(){return '<div class="row"><div><div class="eyebrow">NOTE-TAK
     '<p class="hint" id="interim" aria-live="polite"></p>' +
     '<button class="secondary" type="button" data-open-scientific>Subject vocabulary &amp; scientific review</button>'+
     '<details class="science-tools"><summary>Scientific formula lookup</summary><p class="hint">Search PubChem by compound name. Only the name you enter is sent to PubChem. Check the result against the lecture before adding it.</p><form id="formula-search"><label class="field">Compound name<input id="compound-name" maxlength="100" required placeholder="e.g. glucose"></label><button class="secondary" type="submit">Look up formula</button></form><div id="formula-results" aria-live="polite"></div><div id="formula-saved">'+referenceHtml(current)+'</div></details>'+
+  (current.role!=='teacher'?'<label class="field"><span><input type="checkbox" id="workspace-summary" '+(current.includeSummary?'checked':'')+'> Create a separate summary note</span></label><p class="hint">Select this before generating final notes. You can edit the summary in the review screen.</p>':'')+
   '<div class="toolbar"><button class="primary" id="generate" data-action="generate">'+icon('spark')+(current.role==='teacher'?' Generate notes':' Review &amp; generate final notes')+'</button><a id="final-link" '+(current.finalSnapshot?'':'hidden')+' href="/notes.html?session='+encodeURIComponent(current.id)+'&amp;view=final" target="_blank" rel="noopener">Open final notes</a></div>'+
   '<label class="field">Personal notes<textarea id="personal" rows="5" placeholder="Add your own observations…">'+esc(current.personal)+'</textarea></label></section>'+
     '<section class="panel"><h2>Notes window</h2><p class="hint">Read the live storyboard in a separate window. Switch between flipbook and continuous views there.</p><div class="toolbar"><button class="primary" data-action="notes-window">'+icon('book')+' Open notes window</button><a href="/notes.html?session='+encodeURIComponent(current.id)+'" target="_blank" rel="noopener">Open reader in a tab</a></div><p class="hint">Keep this lecture workspace open for the microphone. Notes update in the separate window as speech is recognized.</p><div id="live-preview"></div><label class="field">Accepted lecture notes<textarea id="transcript" class="accepted-notes" rows="12" '+(reviewEnabled(current)?'readonly':'')+' placeholder="Accepted teacher explanations appear here.">'+esc(current.transcript)+'</textarea></label><p class="hint">The box shows about 12 lines before scrolling.</p></section></div>'+
@@ -858,8 +859,10 @@ window.addEventListener('storage',e=>{
 });
 render();
 document.addEventListener('change',e=>{
+  if(e.target.id==='workspace-summary'&&current){current.includeSummary=e.target.checked;save(current);return}
   if(e.target.id!=='include-summary')return;
   summaryEnabled=e.target.checked;
+  if(current){current.includeSummary=summaryEnabled;save(current)}
   if(summaryEnabled&&!summaryDraft){
     summaryDraft=LectureMaterials.summarize(LectureReview.accepted(reviewDraft));
     if($('#summary-draft'))$('#summary-draft').value=summaryDraft;

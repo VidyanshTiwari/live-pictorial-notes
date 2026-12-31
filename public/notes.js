@@ -93,6 +93,10 @@ function card(p,i){
     (!studentView?'<details class="reader-edit"><summary>Edit subtopic explanation</summary><label class="field">Full subtopic<textarea rows="5" data-edit="'+actorIndex+'">'+esc(s.explanation)+'</textarea></label><button class="primary" data-save="'+actorIndex+'">Save explanation</button><span class="hint" data-message="'+actorIndex+'"></span></details>':'')+'</article>';
 }
 function render(force=false){
+  if($('#summarize-note')){
+    $('#summarize-note').hidden=studentView;
+    $('#summarize-note').disabled=!session?.transcript?.trim()&&!session?.scenes?.length;
+  }
   if(!force&&document.activeElement?.matches('textarea,input,select'))return;
   document.body.classList.toggle('flip-reader',view==='flip');
   const displayed=pages(),displayCount=displayed.length;

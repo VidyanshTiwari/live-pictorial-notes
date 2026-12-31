@@ -21,6 +21,7 @@
   <script src="/story.js" defer></script>
   <script src="/reader-pages.js" defer></script>
   <script src="/notes.js?v=materials1" defer></script>
+  <script src="/reader-summary.js" defer></script>
 </head>
 <body class="reader-body">
   <header class="reader-header">
@@ -33,11 +34,21 @@
       <button id="continuous" type="button">Continuous</button>
     </div>
     <button class="secondary" id="latest" type="button">Go to latest</button>
+    <button class="secondary" id="summarize-note" type="button">Summarize notes</button>
     <label><input type="checkbox" id="narrate" checked> Stickman narration</label>
     <label><input type="checkbox" id="shorten"> Short explanations</label>
     <label><input type="checkbox" id="jokes" checked> Character comments</label>
   </div>
   <main id="reader" class="reader" aria-live="polite"></main>
+  <dialog id="summary-dialog" class="review-dialog">
+    <form id="summary-form">
+      <h2>Separate summary note</h2>
+      <p>Edit the summary before saving. Your original notes will stay unchanged.</p>
+      <label class="field">Summary<textarea id="reader-summary-text" rows="10" required></textarea></label>
+      <div class="toolbar"><button class="primary" type="submit">Save and open summary</button><button class="secondary" id="cancel-summary" type="button">Cancel</button></div>
+      <p id="summary-status" role="status"></p>
+    </form>
+  </dialog>
   <aside id="new-pages" class="new-pages" role="status" hidden><span id="new-pages-message"></span><button class="primary" id="jump-latest" type="button">Move to newest page</button><button class="text-button" id="dismiss-pages" type="button">Dismiss</button></aside>
   <footer class="reader-footer" id="reader-footer">
     <button class="secondary" id="prev">Previous</button>
