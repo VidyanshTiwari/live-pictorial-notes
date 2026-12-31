@@ -16,7 +16,10 @@ function workspace() {
   const document = {
     querySelector: element,
     querySelectorAll: () => [],
-    addEventListener: (name, fn) => { events[name] = fn; }
+    addEventListener: (name, fn) => {
+      const previous=events[name];
+      events[name]=previous?(...args)=>{previous(...args);return fn(...args)}:fn;
+    }
   };
   const context = vm.createContext({
     document, crypto: { randomUUID }, structuredClone, setTimeout, clearTimeout,
@@ -31,6 +34,9 @@ function workspace() {
   vm.runInContext(fs.readFileSync(new URL('../public/visuals.js', import.meta.url), 'utf8'), context);
   vm.runInContext(fs.readFileSync(new URL('../public/lecture-review.js', import.meta.url), 'utf8'), context);
   vm.runInContext(fs.readFileSync(new URL('../public/story.js', import.meta.url), 'utf8'), context);
+  for(const file of ['speech-preferences.js','materials.js','materials-ui.js']){
+    vm.runInContext(fs.readFileSync(new URL('../public/'+file, import.meta.url), 'utf8'), context);
+  }
   vm.runInContext(fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'), context);
   return { element, events, storage, document, run: code => vm.runInContext(code, context) };
 }

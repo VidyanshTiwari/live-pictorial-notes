@@ -1,0 +1,17 @@
+.accepted-notes{
+  line-height:1.5;max-width:42ch;min-height:12em;max-height:18em;
+  overflow-y:auto;resize:vertical;
+}
+.material-panel{margin-top:18px}
+.material-panel li{margin:8px 0;overflow-wrap:anywhere}
+.file-pick{position:relative;cursor:pointer;overflow:hidden}
+.file-pick input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.file-pick:focus-within{outline:3px solid var(--purple);outline-offset:3px}
+.reader-material-tools{max-width:980px;margin:12px auto;padding:0 16px;display:flex;gap:8px;flex-wrap:wrap}
+.reader-material-dialog{width:min(600px,94vw)}
+.diagram-canvas{width:100%;height:auto;touch-action:none;border:1px solid var(--line);border-radius:8px}
+.attached-note-image{display:block;max-width:100%;max-height:420px;object-fit:contain;margin:16px auto;border-radius:8px}
+.study-match{margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--lav)}
+.study-match summary{cursor:pointer;font-weight:700}
+.study-match p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+[hidden]{display:none!important}

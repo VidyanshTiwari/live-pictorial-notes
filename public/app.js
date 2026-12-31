@@ -31,6 +31,7 @@ let browserRec=null, speechFailed=false;
 let localSpeech=null, localStarting=false;
 let diarizationAvailable=false;
 let installedSpeakerModels=[];
+const speechPreferences=read('lpn-speech-preferences', {speechModel:'base',diarization:false});
 const notesChannel=typeof BroadcastChannel!=='undefined'?new BroadcastChannel('lpn-live'):null;
 if(notesChannel)notesChannel.onmessage=e=>{
   const m=e.data;
@@ -78,8 +79,9 @@ function showError(message){lastError=message;const box=$('#workspace-error');if
 function toast(message){const t=$('#toast');t.textContent=message;t.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display='none',4000)}
 function persist(){try{localStorage.setItem('lpn-sessions',JSON.stringify(sessions));$('#count').textContent=sessions.length;return true}catch{toast('Storage is full. Export your notes before closing.');return false}}
 function save(session=current){if(!session)return;session.updated=new Date().toISOString();const i=sessions.findIndex(s=>s.id===session.id);if(i<0)sessions.unshift(session);else sessions[i]=session;persist()}
-function newSession(){return {id:crypto.randomUUID(),title:'Untitled lecture',created:new Date().toISOString(),updated:new Date().toISOString(),transcript:'',scenes:[],personal:'',sample:false,mode:'local',language:'auto',source:'mic',speechModel:'base',formulaReferences:[],reviewSegments:[],...(page==='notes'&&folders.some(f=>f.id===folderFilter)?{folderId:folderFilter}:{})}}
+function newSession(){return {id:crypto.randomUUID(),title:'Untitled lecture',created:new Date().toISOString(),updated:new Date().toISOString(),transcript:'',scenes:[],personal:'',sample:false,mode:'local',language:'auto',source:'mic',speechModel:speechPreferences.speechModel||'base',diarization:!!speechPreferences.diarization,formulaReferences:[],reviewSegments:[],...(page==='notes'&&folders.some(f=>f.id===folderFilter)?{folderId:folderFilter}:{})}}
 let reviewDraft=null,reviewGroupIndex=0,finalPage=0;
+let summaryEnabled=false,summaryDraft='';
 const groupChoices=new Map();
 function reviewEnabled(session){return session?.role!=='teacher'&&Array.isArray(session?.reviewSegments)}
 function ensureReview(session){
@@ -103,7 +105,7 @@ function receiveSpeech(session,text){
   save(session);refreshReviewPanel();return segment;
 }
 function segmentControls(s){
-  return '<div class="toolbar"><button type="button" class="secondary" data-live-role="teacher" data-segment="'+esc(s.id)+'">Teacher explaining</button>'+
+  return '<p class="hint">Click inside the passage where the next speaker begins, then split it. Classify each half separately.</p><div class="toolbar"><button type="button" class="secondary" data-live-role="teacher" data-segment="'+esc(s.id)+'">Teacher explaining</button>'+
     '<button type="button" class="secondary" data-live-role="student" data-segment="'+esc(s.id)+'">Student doubt</button>'+
     '<button type="button" class="text-button" data-split-live="'+esc(s.id)+'">Split at cursor</button></div>';
 }
@@ -111,7 +113,7 @@ function reviewPanel(){
   const segments=current.reviewSegments||[],groups=LectureReview.groups(segments,current.reviewWordLimit||180);
   reviewGroupIndex=Math.max(0,Math.min(reviewGroupIndex,groups.length-1));
   const group=groups[reviewGroupIndex]||[],ids=encodeURIComponent(JSON.stringify(group.map(s=>s.id)));
-  return '<section class="science-tools" id="speech-review"><h2>Live speech review</h2><p class="hint">Review several passages together. Mark a group only when it has one role. Expand individual passages to split or classify mixed speech. Only teacher explanations enter the notes.</p>'+
+  return '<section class="science-tools" id="speech-review"><h2>Live speech review</h2><p class="hint">Review several passages together. Mark a group only when it has one role. Expand individual passages to split or classify mixed speech. Keep teacher explanations to add them to your notes. Exclude student doubts to leave them out. For mixed speech, click where the next speaker begins and split the passage.</p>'+
     '<label class="field">Words per review group<select id="review-limit">'+[80,180,300].map(n=>'<option value="'+n+'" '+((current.reviewWordLimit||180)===n?'selected':'')+'>'+n+' words</option>').join('')+'</select></label>'+
     (group.length?'<div class="review-group-nav"><button class="secondary" data-review-nav="-1" '+(reviewGroupIndex===0?'disabled':'')+'>Previous group</button><span>Group '+(reviewGroupIndex+1)+' of '+groups.length+' · '+LectureReview.pending(segments)+' passages waiting</span><button class="secondary" data-review-nav="1" '+(reviewGroupIndex>=groups.length-1?'disabled':'')+'>Next group</button></div>'+
       '<div class="review-excerpt">'+esc(group.map(s=>s.text).join('\n'))+'</div><div class="toolbar"><button class="primary" data-group-role="teacher" data-group-ids="'+ids+'">Keep group as teacher</button><button class="secondary" data-group-role="student" data-group-ids="'+ids+'">Exclude group as student</button></div>'+
@@ -120,7 +122,7 @@ function reviewPanel(){
         (s.speakerHints?'<p class="hint">'+esc(s.speakerModel||'Experimental speaker model')+' · '+esc(s.speakerHints.map(v=>'Voice '+(v.speaker+1)+' '+v.start.toFixed(1)+'–'+v.end.toFixed(1)+'s').join(' · '))+'. Labels restart each chunk.</p>':'')+
         '<label class="field">Choice<select data-group-selection="'+esc(s.id)+'">'+[['pending','Leave pending'],['teacher','Teacher explaining'],['student','Student doubt']].map(([v,l])=>'<option value="'+v+'" '+((groupChoices.get(s.id)||'pending')===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+segmentControls(s)+'</article>').join('')+
       '<button class="primary" data-group-apply="'+ids+'">Apply selected choices</button></details>':'<p role="status">No passages waiting for classification.</p>')+
-    '<details data-paste><summary>Add pasted text for review</summary><label class="field">Text<textarea id="review-input" rows="3"></textarea></label><button class="secondary" data-action="add-review-text">Add passage</button></details>'+
+    '<details data-paste><summary>Add pasted text for review</summary><p class="hint">Paste an existing transcript or passage here. It waits for you to mark it as a teacher explanation or student doubt.</p><label class="field">Text<textarea id="review-input" rows="3"></textarea></label><button class="secondary" data-action="add-review-text">Add passage</button></details>'+
     '<p class="hint">Marked student passages remain available in final review.</p></section>';
 }
 function refreshReviewPanel(force=false){
@@ -143,7 +145,10 @@ function finalReviewHtml(){
     (visible.some(s=>s.role==='pending')?'<div class="toolbar"><button class="secondary" data-final-bulk="teacher">Keep pending on this page</button><button class="secondary" data-final-bulk="student">Exclude pending on this page</button></div>':'')+
     '<div class="review-list">'+visible.map(s=>'<article class="review-item"><label class="field">Passage<textarea rows="3" data-final-text="'+esc(s.id)+'">'+esc(s.text)+'</textarea></label>'+
       '<label class="field">Include as<select data-final-role="'+esc(s.id)+'">'+[['pending','Needs a decision'],['teacher','Teacher explanation · keep'],['student','Student doubt · exclude']].map(([v,l])=>'<option value="'+v+'" '+(s.role===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
-      '<button class="secondary" data-split-final="'+esc(s.id)+'">Split at cursor</button></article>').join('')+'</div>'+
+      '<p class="hint">Click in the text where the next speaker begins, then split. Review each half separately.</p><button class="secondary" data-split-final="'+esc(s.id)+'">Split at cursor</button></article>').join('')+'</div>'+
+    '<label class="field"><span><input type="checkbox" id="include-summary" '+(summaryEnabled?'checked':'')+'> Also create a separate summary note</span></label>'+
+    '<div id="summary-options" '+(summaryEnabled?'':'hidden')+'><label class="field">Editable summary<textarea id="summary-draft" rows="5">'+esc(summaryDraft)+'</textarea></label>'+
+    '<button class="secondary" type="button" data-action="refresh-summary">Refresh summary from reviewed text</button></div>'+
     '<p id="final-pending" role="status">'+pending+' passage(s) need a decision.</p><div class="toolbar"><button class="primary" data-action="confirm-final" '+(pending?'disabled':'')+'>Generate polished notes</button>'+
     '<button class="secondary" data-action="cancel-final">Cancel</button></div>';
 }
@@ -156,18 +161,33 @@ function updateFinalPending(){
 }
 function openFinalReview(){
   if(listening||localSpeech||recorder||browserRec){toast('Stop capture before reviewing final notes.');return}
-  ensureReview(current);reviewDraft=structuredClone(current.reviewSegments);finalPage=0;
+  ensureReview(current);reviewDraft=structuredClone(current.reviewSegments);finalPage=0;summaryEnabled=false;summaryDraft='';
   if(!reviewDraft.length){toast('Add a passage first.');return}
   $('#final-review-content').innerHTML=finalReviewHtml();updateFinalPending();$('#final-review').showModal();
 }
-function generateFinal(){
+async function generateFinal(){
   if(!reviewDraft||LectureReview.pending(reviewDraft))return;
   const transcript=LectureReview.accepted(reviewDraft);
   if(!transcript){toast('Keep at least one teacher explanation.');return}
   const built=LectureVisuals.build(transcript,current.scenes,current.flagDecisions||{});
+  try{built.scenes=await LectureMaterials.enrich(current,built.scenes)}
+  catch(err){toast('Could not read study materials: '+err.message);return}
   current.reviewSegments=structuredClone(reviewDraft);
   current.transcript=transcript;current.scenes=built.scenes;current.flags=built.flags;
-  current.finalSnapshot=structuredClone({title:current.title+' · Final',transcript,scenes:built.scenes,formulaReferences:current.formulaReferences||[],personal:current.personal});
+  current.finalSnapshot=structuredClone({title:current.title+' · Final',transcript,scenes:built.scenes,formulaReferences:current.formulaReferences||[],youtubeReferences:current.youtubeReferences||[],personal:current.personal});
+  const full={...newSession(),isFinalNote:true,title:current.title+' · Full notes',transcript,scenes:structuredClone(built.scenes),
+    materials:structuredClone(current.materials||[]),youtubeReferences:structuredClone(current.youtubeReferences||[]),
+    formulaReferences:structuredClone(current.formulaReferences||[]),reviewSegments:structuredClone(reviewDraft)};
+  save(full);
+  if(summaryEnabled){
+    const text=summaryDraft.trim()||LectureMaterials.summarize(transcript);
+    const summary=LectureVisuals.build(text,[],{}).scenes;
+    const enriched=await LectureMaterials.enrich(current,summary);
+    const separate={...newSession(),isFinalNote:true,title:current.title+' · Summary',transcript:text,scenes:enriched,
+      materials:structuredClone(current.materials||[]),youtubeReferences:structuredClone(current.youtubeReferences||[]),
+      reviewSegments:[{id:crypto.randomUUID(),text,role:'teacher'}],sample:false};
+    save(separate);
+  }
   save();reviewDraft=null;$('#final-review').close();render();
   const url='/notes.html?session='+encodeURIComponent(current.id)+'&view=final';
   const win=window.open(url,'lpn-final-'+current.id,'popup,width=960,height=760');
@@ -231,7 +251,7 @@ function library(){
       (visible.length?'<div class="library-rows">'+visible.map(noteRow).join('')+'</div>':'<div class="empty"><div><h3>No notes here yet</h3><p>Start a session or move a saved note here.</p></div></div>')+'</section>':'')+
     '<p class="hint">Drag a note onto a folder, or use its ⋯ menu to move it. Files are saved in this browser on this device.</p>';
 }
-function settingsPage(){return '<div class="eyebrow">WORKSPACE PREFERENCES</div><h1 class="page-title">Settings</h1><p class="subtext">Make the study desk comfortable for you.</p><div class="settings-list"><section class="panel"><h2>Appearance</h2><p>Switch between light and dark reading surfaces.</p><button class="secondary" data-theme-toggle>'+(document.documentElement?.dataset?.theme==='dark'?'Light mode':'Dark mode')+'</button></section><section class="panel"><h2>Note transitions</h2><p>Opening a note expands it into the workspace with a smooth color reveal.</p></section><section class="panel"><h2>Characters</h2><p>Choose narrator names, outfits and optional face photos.</p><button class="secondary" data-character-settings>Open character studio</button></section></div>'}
+function settingsPage(){return '<div class="eyebrow">WORKSPACE PREFERENCES</div><h1 class="page-title">Settings</h1><p class="subtext">Make the study desk comfortable for you.</p><div class="settings-list">'+speechSettings()+'<section class="panel"><h2>Appearance</h2><p>Switch between light and dark reading surfaces.</p><button class="secondary" data-theme-toggle>'+(document.documentElement?.dataset?.theme==='dark'?'Light mode':'Dark mode')+'</button></section><section class="panel"><h2>Note transitions</h2><p>Opening a note expands it into the workspace with a smooth color reveal.</p></section><section class="panel"><h2>Characters</h2><p>Choose narrator names, outfits and optional face photos.</p><button class="secondary" data-character-settings>Open character studio</button></section></div>'}
 function infoPage(){return '<div class="eyebrow">USER MANUAL</div><h1 class="page-title">What is Pictorial Notes Making?</h1><div class="about-copy"><p>It is a study workspace that turns a spoken lecture into a transcript and illustrated notes.</p><p>Start a session, choose your microphone or a shared browser tab, and review the text as it appears. The notes reader offers flipbook and continuous views.</p><p>Use My Notes to organize saved sessions into folders. Your notes stay in this browser on this device. Scientific corrections need your review.</p></div>'+
   '<div class="manual-grid"><figure><img src="/manual-workspace.svg" alt="Example workspace with capture controls and a transcript"><figcaption>Lecture workspace</figcaption></figure>'+
   '<figure><img src="/manual-visual.svg" alt="Example pictorial note showing the water cycle"><figcaption>Pictorial note</figcaption></figure>'+
@@ -273,26 +293,26 @@ function scenesHtml(){
   return flags+(cards||'<p class="hint">A scene will appear as meaningful lecture content arrives. Add text or start the microphone.</p>');
 }
 function workspace(){return '<div class="row"><div><div class="eyebrow">NOTE-TAKING WORKSPACE</div><h1 class="page-title">Lecture session</h1></div><div class="toolbar"><button class="secondary" data-action="export">Export text</button><button class="secondary" data-action="save">'+icon('file')+' Save session</button></div></div>'+
+  '<div class="toolbar capture-controls"><button class="primary" id="record" data-action="record">'+icon('mic')+' Start capture</button><button class="secondary" id="stop" data-action="stop" disabled>'+icon('stop')+' Stop</button></div>'+
   '<label class="field">Session title<input id="title" value="'+esc(current.title)+'"></label>'+
   '<div class="workspace-grid"><section class="panel"><h2>Live transcript</h2><div class="row"><span class="status" id="record-status">Not Started</span></div>'+
   '<label class="field">Note-taking mode<select id="mode"><option value="local" '+(current.mode==='local'?'selected':'')+'>On-device speech</option><option value="free" '+(!current.mode||current.mode==='free'?'selected':'')+'>Browser speech service</option><option value="openai" '+(current.mode==='openai'?'selected':'')+' '+(!configured?'disabled':'')+'>OpenAI API (paid)</option></select></label>'+
     (current.mode==='local'?'<label class="field">Audio source<select id="source"><option value="mic" '+(current.source!=='tab'?'selected':'')+'>Microphone / nearby speaker</option><option value="tab" '+(current.source==='tab'?'selected':'')+'>One shared browser tab (e.g. Meet)</option></select></label><p class="hint" id="source-help">'+(current.source==='tab'?'Click Start capture, then select the meeting tab in the browser dialog and check Share tab audio. This website cannot list or select tabs itself.':'Uses your microphone. To capture a meeting playing in another tab directly, choose One shared browser tab.')+'</p>':'')+
-    (current.mode==='local'?'<label class="field">Speech model<select id="speech-model">'+[['tiny','Tiny · fastest'],['base','Base · balanced'],['small','Small · more memory and time']].map(([v,l])=>'<option value="'+v+'" '+((current.speechModel||'base')===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label><p class="hint">Small improved the synthetic chemistry test on this computer. Browser speed can vary. <a href="/model-accuracy.html" target="_blank" rel="noopener">View measured results</a> · <a href="/speech-benchmark.html" target="_blank" rel="noopener">Compare your own audio</a></p>':'')+
-    (current.mode==='local'&&current.role!=='teacher'?'<label class="field"><span><input id="diarization" type="checkbox" '+(current.diarization&&diarizationAvailable?'checked':'')+' '+(!diarizationAvailable?'disabled':'')+'> Experimental speaker hints</span></label><p class="hint">'+(diarizationAvailable?'Preferred model '+esc(installedSpeakerModels[0]?.label||'TitaNet')+'. A second installed model is used if the first fails. Labels restart each chunk and require review.':'Speaker hints require the local Node server and installed models. Hosted transcription still works.')+' <a href="/speaker-guide.html" target="_blank" rel="noopener">Speaker setup and test results</a></p>':'')+
   (current.mode!=='openai'?'<label class="field">Speech language<select id="language"><option value="auto" '+(current.language==='auto'?'selected':'')+'>Auto detect / mixed</option><option value="en-IN" '+(current.language==='en-IN'?'selected':'')+'>English (India)</option><option value="hi-IN" '+(current.language==='hi-IN'?'selected':'')+'>Hindi (India)</option></select></label>'+
     (current.mode==='local'?'<p class="hint">The first start downloads a speech model. Audio is transcribed on this device. For a lecture playing on this computer, choose shared tab audio and enable Share tab audio. <a href="/speech-check.html" target="_blank" rel="noopener">Check speech engine</a>.</p>':'<p class="hint">Browser speech mode uses the microphone and may send audio to your browser’s speech service.</p>'):'')+
+  '<p class="notice">Speech model and speaker hints can be changed in <button class="text-button" data-nav="settings">Settings</button>.</p>'+
   '<div class="notice" id="workspace-error" '+(lastError?'':'hidden')+'>'+esc(lastError)+'</div>'+
-  '<div class="toolbar"><button class="primary" id="record" data-action="record">'+icon('mic')+' Start capture</button><button class="secondary" id="stop" data-action="stop" disabled>'+icon('stop')+' Stop</button></div>'+
   '<p class="hint" id="capture-status" role="status"></p><label class="audio-meter" id="meter-label" hidden>Audio level <meter id="audio-level" min="0" max="1" value="0"></meter></label>'+
   (current.mode==='openai'?'<p class="hint">Speech is sent to OpenAI in short audio segments. API credits are required.</p>':'<p class="hint">Allow microphone access when prompted. You can also type or paste a transcript.</p>')+
   '<div id="clip-recovery">'+recoveryHtml()+'</div>'+
     (reviewEnabled(current)?reviewPanel():'')+
-    '<label class="field">'+(reviewEnabled(current)?'Accepted lecture text':'Transcript')+'<textarea id="transcript" rows="12" '+(reviewEnabled(current)?'readonly':'')+' placeholder="Speech will appear here after review.">'+esc(current.transcript)+'</textarea></label><p class="hint" id="interim" aria-live="polite"></p>'+
+    '<p class="hint" id="interim" aria-live="polite"></p>' +
     '<button class="secondary" type="button" data-open-scientific>Subject vocabulary &amp; scientific review</button>'+
     '<details class="science-tools"><summary>Scientific formula lookup</summary><p class="hint">Search PubChem by compound name. Only the name you enter is sent to PubChem. Check the result against the lecture before adding it.</p><form id="formula-search"><label class="field">Compound name<input id="compound-name" maxlength="100" required placeholder="e.g. glucose"></label><button class="secondary" type="submit">Look up formula</button></form><div id="formula-results" aria-live="polite"></div><div id="formula-saved">'+referenceHtml(current)+'</div></details>'+
   '<div class="toolbar"><button class="primary" id="generate" data-action="generate">'+icon('spark')+(current.role==='teacher'?' Generate notes':' Review &amp; generate final notes')+'</button><a id="final-link" '+(current.finalSnapshot?'':'hidden')+' href="/notes.html?session='+encodeURIComponent(current.id)+'&amp;view=final" target="_blank" rel="noopener">Open final notes</a></div>'+
   '<label class="field">Personal notes<textarea id="personal" rows="5" placeholder="Add your own observations…">'+esc(current.personal)+'</textarea></label></section>'+
-    '<section class="panel"><h2>Notes window</h2><p class="hint">Read the live storyboard in a separate window. Switch between flipbook and continuous views there.</p><div class="toolbar"><button class="primary" data-action="notes-window">'+icon('book')+' Open notes window</button><a href="/notes.html?session='+encodeURIComponent(current.id)+'" target="_blank" rel="noopener">Open reader in a tab</a></div><p class="hint">Keep this lecture workspace open for the microphone. Notes update in the separate window as speech is recognized.</p><div id="live-preview"></div></section></div>'+
+    '<section class="panel"><h2>Notes window</h2><p class="hint">Read the live storyboard in a separate window. Switch between flipbook and continuous views there.</p><div class="toolbar"><button class="primary" data-action="notes-window">'+icon('book')+' Open notes window</button><a href="/notes.html?session='+encodeURIComponent(current.id)+'" target="_blank" rel="noopener">Open reader in a tab</a></div><p class="hint">Keep this lecture workspace open for the microphone. Notes update in the separate window as speech is recognized.</p><div id="live-preview"></div><label class="field">Accepted lecture notes<textarea id="transcript" class="accepted-notes" rows="12" '+(reviewEnabled(current)?'readonly':'')+' placeholder="Accepted teacher explanations appear here.">'+esc(current.transcript)+'</textarea></label><p class="hint">The box shows about 12 lines before scrolling.</p></section></div>'+
+    MaterialsUI.workspace(current)+
     (current.role==='teacher'?teacherBoard():'');
 }
 function render(){
@@ -494,7 +514,7 @@ function openSession(session,trigger){
   if(recorder||browserRec||localSpeech||listening){toast('Stop audio capture first.');return}
   const open=()=>{
     lastError='';current=session;page='workspace';render();
-    if(session.mode!=='openai'&&!session.edited&&session.transcript&&!session.scenes.some(s=>s.conceptKey))generate(session,true);
+    if(!session.isFinalNote&&session.mode!=='openai'&&!session.edited&&session.transcript&&!session.scenes.some(s=>s.conceptKey))generate(session,true);
   };
   if(globalThis.NoteTransitions)NoteTransitions.open(open,trigger);else open();
 }
@@ -661,6 +681,7 @@ document.addEventListener('click',async e=>{
       current.reviewSegments.push(LectureReview.segment(text));save();$('#review-input').value='';refreshReviewPanel(true);break;
     }
     case 'confirm-final':generateFinal();break;
+    case 'refresh-summary':summaryDraft=LectureMaterials.summarize(LectureReview.accepted(reviewDraft));if($('#summary-draft'))$('#summary-draft').value=summaryDraft;break;
     case 'cancel-final':reviewDraft=null;$('#final-review').close();break;
     case 'generate':if(current.role==='teacher')await generate();else openFinalReview();break;
   }
@@ -823,6 +844,9 @@ window.addEventListener('storage',e=>{
   if(e.key!=='lpn-sessions'||!current)return;
   const incoming=read('lpn-sessions',[]).find(s=>s.id===current.id);
   if(!incoming)return;
+  current.customPages=incoming.customPages||[];
+  current.pageImages=incoming.pageImages||{};
+  if(incoming.finalSnapshot)current.finalSnapshot=incoming.finalSnapshot;
   if(current.role==='teacher'){
     current.questions=incoming.questions||[];
     if($('#teacher-board')&&!document.activeElement?.matches?.('[data-board-text],[data-board-cell],input,select,textarea'))$('#teacher-board').outerHTML=teacherBoard();
@@ -833,6 +857,16 @@ window.addEventListener('storage',e=>{
   }
 });
 render();
+document.addEventListener('change',e=>{
+  if(e.target.id!=='include-summary')return;
+  summaryEnabled=e.target.checked;
+  if(summaryEnabled&&!summaryDraft){
+    summaryDraft=LectureMaterials.summarize(LectureReview.accepted(reviewDraft));
+    if($('#summary-draft'))$('#summary-draft').value=summaryDraft;
+  }
+  if($('#summary-options'))$('#summary-options').hidden=!summaryEnabled;
+});
+document.addEventListener('input',e=>{if(e.target.id==='summary-draft')summaryDraft=e.target.value});
 fetch('/api/status').then(r=>r.json()).then(data=>{
   configured=!!data.configured;
   diarizationAvailable=!!data.diarization;

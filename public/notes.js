@@ -16,7 +16,10 @@ function load(){
   session=readSessions().find(s=>s.id===sessionId)||null;
   if(finalView&&session?.finalSnapshot)session={...session,...session.finalSnapshot};
 }
-function pages(){return ReaderPages.build(session?.scenes||[])}
+function pages(){
+  const generated=ReaderPages.build(session?.scenes||[]);
+  return generated.concat((session?.customPages||[]).map(p=>({type:'custom',key:'custom:'+p.id,scene:{heading:p.title,explanation:p.text}})));
+}
 function liveReviewPrompt(){
   if(finalView||studentView||session?.role==='teacher'||!channel)return '';
   const pending=(session?.reviewSegments||[]).filter(s=>s.role==='pending'&&s.text.trim());
@@ -79,13 +82,14 @@ function characterEntered(index,displayed){
   $('#character-dock').hidden=false;dockTimer=setTimeout(hideComment,10000);
 }
 function card(p,i){
+  if(p.type==='custom')return '<article class="reader-card" id="reader-page-'+i+'"><span class="tag">Your page</span><h2>'+esc(p.scene.heading)+'</h2><p class="reader-explanation">'+esc(p.scene.explanation)+'</p></article>';
   const s=p.scene,actorIndex=p.sceneIndex;
   const content=p.type==='visual'
     ?(s.kind?LectureVisuals.draw(s):'')+(globalThis.ScienceNotes?.html(s.explanation,formulaReview)||'')+
       (ReaderPages.hasFormula(s.explanation)?'<p class="reader-explanation">'+esc(s.explanation.match(/[^.!?।]*[=→][^.!?।]*/)?.[0]||'See the formula in the explanation.')+'</p>':'')
     :sceneVisual(s,actorIndex,p.text)+(shorten?'<details class="source-words"><summary>Full teacher’s words</summary><p>'+esc(p.text)+'</p></details>':'');
   return '<article class="reader-card" id="reader-page-'+i+'"><div class="row"><span class="tag">Page '+(i+1)+(p.type==='visual'?' · Diagram / formula':'')+'</span></div>'+
-    '<h2>'+esc(ReaderPages.title(s))+'</h2>'+content+
+    '<h2>'+esc(ReaderPages.title(s))+'</h2>'+content+(p.type==='text'&&p.key.endsWith(':text:0')?ReaderMaterials.studyBox(s):'')+
     (!studentView?'<details class="reader-edit"><summary>Edit subtopic explanation</summary><label class="field">Full subtopic<textarea rows="5" data-edit="'+actorIndex+'">'+esc(s.explanation)+'</textarea></label><button class="primary" data-save="'+actorIndex+'">Save explanation</button><span class="hint" data-message="'+actorIndex+'"></span></details>':'')+'</article>';
 }
 function render(force=false){
@@ -111,8 +115,11 @@ function render(force=false){
   }
   if(!html)html='<p class="notice">Waiting for lecture content. Start the microphone in the lecture workspace or add a transcript.</p>';
   const refs=(session.formulaReferences||[]).map(r=>'<p><b>'+esc(r.title)+' · '+esc(r.formula)+'</b> <a href="https://pubchem.ncbi.nlm.nih.gov/compound/'+Number(r.cid)+'" target="_blank" rel="noopener">PubChem</a></p>').join('');
+  const videos=(session.youtubeReferences||[]).map(url=>LectureMaterials.youtube(url)).filter(Boolean).map(url=>'<p><a href="'+esc(url)+'" target="_blank" rel="noopener">'+esc(url)+'</a></p>').join('');
   reader.innerHTML=liveReviewPrompt()+html+(refs?'<details class="science-tools"><summary>Added scientific references</summary>'+refs+'</details>':'')+teacherExtras()+
+    (videos?'<details class="science-tools"><summary>Video references</summary>'+videos+'</details>':'')+
     (studentView?'<section class="science-tools"><label class="field">My personal notes<textarea id="student-personal" rows="4"></textarea></label><button class="secondary" id="save-personal">Save personal notes</button><span id="personal-status" role="status"></span></section>':'');
+  ReaderMaterials.decorate(reader,displayed,session.pageImages);
   if(studentView){
     try{$('#student-personal').value=localStorage.getItem('lpn-personal-'+sessionId)||''}catch{}
     $('#save-personal').onclick=()=>{try{localStorage.setItem('lpn-personal-'+sessionId,$('#student-personal').value);$('#personal-status').textContent=' Saved separately.'}catch{$('#personal-status').textContent=' Could not save.'}};
@@ -131,7 +138,7 @@ function render(force=false){
 function refresh(){
   const old=pages(),key=old[pageIndex]?.key;
   load();
-  const next=JSON.stringify([session?.scenes,session?.title,session?.formulaReferences,session?.board,session?.approved,session?.reviewSegments]);
+  const next=JSON.stringify([session?.scenes,session?.title,session?.formulaReferences,session?.board,session?.approved,session?.reviewSegments,session?.customPages,session?.pageImages]);
   if(next!==signature){
     signature=next;const updated=pages();
     const matched=updated.findIndex(p=>p.key===key);if(matched>=0)pageIndex=matched;
@@ -183,4 +190,6 @@ document.addEventListener('click',e=>{
 window.addEventListener('storage',e=>{if(e.key==='lpn-sessions')refresh();if(e.key===CharacterSettings.key)render(true)});
 window.addEventListener('lpn-characters-changed',()=>render(true));
 if(channel)channel.onmessage=e=>{if(e.data.type==='preview'&&e.data.sessionId===sessionId){preview=e.data.scene;render()}};
+ReaderMaterials.init({id:sessionId,student:studentView,final:finalView,read:readSessions,
+  page:()=>pages()[pageIndex],refresh:()=>{load();render(true)},latest:()=>{load();latest()}});
 load();signature=JSON.stringify(session?.scenes||[])+String(session?.title||'');render(true);
