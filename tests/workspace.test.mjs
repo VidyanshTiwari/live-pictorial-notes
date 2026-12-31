@@ -41,6 +41,25 @@ function workspace() {
   return { element, events, storage, document, run: code => vm.runInContext(code, context) };
 }
 
+test('final review shows explicit decisions and puts optional summary below generation',()=>{
+  const app=workspace();
+  app.run("reviewDraft=[{id:'a',text:'Water evaporates.',role:'pending'}]");
+  const html=app.run('finalReviewHtml()');
+  assert.match(html,/Keep in notes/);
+  assert.match(html,/Exclude from notes/);
+  assert.match(html,/Contains both speakers/);
+  assert.ok(html.indexOf('Generate polished notes')<html.indexOf('id="include-summary"'));
+  assert.doesNotMatch(html,/id="include-summary" checked/);
+});
+
+test('final summary follows kept passages until manually edited',()=>{
+  const app=workspace();
+  app.run("reviewDraft=[{id:'a',text:'Water evaporates.',role:'teacher'},{id:'b',text:'Can you repeat?',role:'student'}];summaryEnabled=true;refreshFinalSummary()");
+  assert.equal(app.run('summaryDraft'),'Water evaporates.');
+  app.run("summaryEdited=true;summaryDraft='My edited summary';reviewDraft[0].text='Water condenses.';refreshFinalSummary()");
+  assert.equal(app.run('summaryDraft'),'My edited summary');
+});
+
 test('dashboard excludes the retired planning view', () => {
   const app = workspace();
   assert.match(app.element('#content').innerHTML, /Start a session/);

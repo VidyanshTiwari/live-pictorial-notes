@@ -18,3 +18,38 @@
 :root[data-theme=dark] .summary-kicker {color:#f3cf71}
 [hidden] {display:none!important}
 @media(max-width:600px){.summary-callout{padding:15px}.summary-toggle,.summary-action{width:100%;justify-content:center}.reader-summary-callout{margin:12px}}
+
+#final-review {width:min(800px,96vw);max-width:96vw;max-height:92dvh;padding:0;overflow:hidden}
+#final-review-content {display:flex;flex-direction:column;max-height:90dvh}
+.final-review-header,.final-review-footer {padding:16px 22px;flex:none}
+.final-review-header {border-bottom:1px solid var(--line)}
+.final-review-header h2 {margin:0 0 5px}
+.final-review-header p,.final-review-footer p {margin:4px 0;line-height:1.45}
+.final-review-header .review-group-nav {margin:10px 0 0}
+.final-review-list {min-height:70px;max-height:none;overflow:auto;padding:6px 20px;overscroll-behavior:contain}
+.final-passage {padding:14px;margin:10px 0}
+.passage-heading,.passage-actions {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.passage-heading {justify-content:space-between}
+.passage-status {font-size:.8rem;font-weight:700;border:1px solid var(--line);border-radius:20px;padding:4px 9px}
+.final-passage[data-role=teacher] .passage-status,.passage-actions [data-final-choice=teacher][aria-pressed=true] {background:#d7f2df;color:#164827;border-color:#428458}
+.final-passage[data-role=student] .passage-status,.passage-actions [data-final-choice=student][aria-pressed=true] {background:#fbe0d8;color:#762e1d;border-color:#ad654f}
+.final-passage .field {margin:10px 0}
+.passage-actions button[aria-pressed=true] {outline:2px solid currentColor;outline-offset:1px}
+.passage-actions {margin:10px 0}
+.passage-actions button {border:1px solid var(--line);min-height:40px}
+.passage-split {margin-top:12px;font-size:.9rem}
+.passage-split summary {cursor:pointer;color:var(--muted)}
+.final-review-footer {border-top:1px solid var(--line);overflow:auto;max-height:42dvh}
+.final-review-footer .toolbar {margin:8px 0}
+.final-summary-option {border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.final-summary-option .summary-toggle {width:auto;padding:8px 12px}
+.final-summary-option .field {margin:8px 0}
+.final-summary-option textarea {max-height:18dvh}
+.final-summary-option details {margin-top:8px}
+.final-summary-option details summary {cursor:pointer;font-weight:700}
+@media(max-width:600px){
+  .final-review-header,.final-review-footer {padding:12px}
+  .final-review-list {padding:4px 10px}
+  .passage-actions button {flex:1}
+  .final-review-header p {font-size:.9rem}
+}

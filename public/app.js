@@ -81,7 +81,7 @@ function persist(){try{localStorage.setItem('lpn-sessions',JSON.stringify(sessio
 function save(session=current){if(!session)return;session.updated=new Date().toISOString();const i=sessions.findIndex(s=>s.id===session.id);if(i<0)sessions.unshift(session);else sessions[i]=session;persist()}
 function newSession(){return {id:crypto.randomUUID(),title:'Untitled lecture',created:new Date().toISOString(),updated:new Date().toISOString(),transcript:'',scenes:[],personal:'',sample:false,mode:'local',language:'auto',source:'mic',speechModel:speechPreferences.speechModel||'base',diarization:!!speechPreferences.diarization,formulaReferences:[],reviewSegments:[],...(page==='notes'&&folders.some(f=>f.id===folderFilter)?{folderId:folderFilter}:{})}}
 let reviewDraft=null,reviewGroupIndex=0,finalPage=0;
-let summaryEnabled=false,summaryDraft='';
+let summaryEnabled=false,summaryDraft='',summaryEdited=false,finalGenerating=false;
 const groupChoices=new Map();
 function reviewEnabled(session){return session?.role!=='teacher'&&Array.isArray(session?.reviewSegments)}
 function ensureReview(session){
@@ -138,40 +138,60 @@ function refreshReviewPanel(force=false){
 }
 function finalReviewHtml(){
   const pending=LectureReview.pending(reviewDraft);
-  const pageSize=15,total=Math.max(1,Math.ceil(reviewDraft.length/pageSize));finalPage=Math.max(0,Math.min(finalPage,total-1));
+  const pageSize=5,total=Math.max(1,Math.ceil(reviewDraft.length/pageSize));finalPage=Math.max(0,Math.min(finalPage,total-1));
   const visible=reviewDraft.slice(finalPage*pageSize,(finalPage+1)*pageSize);
-  return '<h2>Review before final notes</h2><p>Keep teacher explanations, including useful answers. Student doubts are excluded. Edit or split mixed passages before deciding.</p>'+
-    '<div class="review-group-nav"><button class="secondary" data-final-nav="-1" '+(finalPage===0?'disabled':'')+'>Previous</button><span>Review page '+(finalPage+1)+' of '+total+'</span><button class="secondary" data-final-nav="1" '+(finalPage===total-1?'disabled':'')+'>Next</button></div>'+
-    (visible.some(s=>s.role==='pending')?'<div class="toolbar"><button class="secondary" data-final-bulk="teacher">Keep pending on this page</button><button class="secondary" data-final-bulk="student">Exclude pending on this page</button></div>':'')+
-    '<div class="review-list">'+visible.map(s=>'<article class="review-item"><label class="field">Passage<textarea rows="3" data-final-text="'+esc(s.id)+'">'+esc(s.text)+'</textarea></label>'+
-      '<label class="field">Include as<select data-final-role="'+esc(s.id)+'">'+[['pending','Needs a decision'],['teacher','Teacher explanation · keep'],['student','Student doubt · exclude']].map(([v,l])=>'<option value="'+v+'" '+(s.role===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
-      '<p class="hint">Click in the text where the next speaker begins, then split. Review each half separately.</p><button class="secondary" data-split-final="'+esc(s.id)+'">Split at cursor</button></article>').join('')+'</div>'+
-    '<label class="field"><span><input type="checkbox" id="include-summary" '+(summaryEnabled?'checked':'')+'> Also create a separate summary note</span></label>'+
-    '<div id="summary-options" '+(summaryEnabled?'':'hidden')+'><label class="field">Editable summary<textarea id="summary-draft" rows="5">'+esc(summaryDraft)+'</textarea></label>'+
-    '<button class="secondary" type="button" data-action="refresh-summary">Refresh summary from reviewed text</button></div>'+
-    '<p id="final-pending" role="status">'+pending+' passage(s) need a decision.</p><div class="toolbar"><button class="primary" data-action="confirm-final" '+(pending?'disabled':'')+'>Generate polished notes</button>'+
-    '<button class="secondary" data-action="cancel-final">Cancel</button></div>';
+  return '<header class="final-review-header"><h2>Review before final notes</h2><p>For each passage, keep the teacher’s explanation or exclude a student’s doubt. Edit the text if needed.</p>'+
+    (total>1?'<div class="review-group-nav"><button class="secondary" data-final-nav="-1" '+(finalPage===0?'disabled':'')+'>Previous</button><span>Page '+(finalPage+1)+' of '+total+'</span><button class="secondary" data-final-nav="1" '+(finalPage===total-1?'disabled':'')+'>Next</button></div>':'')+'</header>'+
+    '<div class="review-list final-review-list">'+visible.map((s,i)=>'<article class="review-item final-passage" data-passage="'+esc(s.id)+'" data-role="'+esc(s.role)+'">'+
+      '<div class="passage-heading"><strong>Passage '+(finalPage*pageSize+i+1)+'</strong><span class="passage-status">'+({pending:'Needs review',teacher:'Kept',student:'Excluded'}[s.role]||'Needs review')+'</span></div>'+
+      '<div class="passage-actions" aria-label="Passage decision">'+[['teacher','Keep in notes'],['student','Exclude from notes']].map(([role,label])=>
+        '<button type="button" class="secondary" data-final-choice="'+role+'" data-passage-id="'+esc(s.id)+'" aria-pressed="'+(s.role===role)+'">'+label+'</button>').join('')+'</div>'+
+      '<label class="field"><span>Passage text</span><textarea rows="3" data-final-text="'+esc(s.id)+'">'+esc(s.text)+'</textarea></label>'+
+      '<details class="passage-split"><summary>Contains both speakers? Split passage</summary><p class="hint">Place the cursor where the second speaker starts in the text above, then split. Review both parts.</p>'+
+      '<button type="button" class="secondary" data-split-final="'+esc(s.id)+'">Split at cursor</button></details></article>').join('')+'</div>'+
+    '<footer class="final-review-footer"><p id="final-pending" role="status">'+pending+' passage(s) need a decision.</p>'+
+    '<div class="toolbar"><button type="button" class="primary" data-action="confirm-final" '+(pending?'disabled':'')+'>Generate polished notes</button>'+
+    '<button type="button" class="secondary" data-action="cancel-final">Cancel</button></div>'+
+    '<section class="final-summary-option"><label class="summary-toggle"><input type="checkbox" id="include-summary" '+(summaryEnabled?'checked':'')+'> Also create a separate summary</label>'+
+    '<p class="hint">Optional. Your full notes are always generated.</p>'+
+    '<details id="summary-options" '+(summaryEnabled?'':'hidden')+'><summary>Edit summary (optional)</summary><label class="field">Summary text<textarea id="summary-draft" rows="3">'+esc(summaryDraft)+'</textarea></label>'+
+    '<button class="secondary" type="button" data-action="refresh-summary">Refresh from kept passages</button></details></section></footer>';
 }
 function updateFinalPending(){
   if(!reviewDraft)return;
   const pending=LectureReview.pending(reviewDraft),hasTeacher=!!LectureReview.accepted(reviewDraft);
   const status=$('#final-pending'),button=$('#final-review [data-action="confirm-final"]');
   if(status)status.textContent=pending?pending+' passage(s) need a decision.':hasTeacher?'Ready to generate.':'Keep at least one teacher explanation.';
-  if(button)button.disabled=!!pending||!hasTeacher;
+  if(button)button.disabled=finalGenerating||!!pending||!hasTeacher;
+}
+function refreshFinalSummary(){
+  if(!summaryEnabled||summaryEdited||!reviewDraft)return;
+  summaryDraft=LectureMaterials.summarize(LectureReview.accepted(reviewDraft));
+  if($('#summary-draft'))$('#summary-draft').value=summaryDraft;
 }
 function openFinalReview(){
   if(listening||localSpeech||recorder||browserRec){toast('Stop capture before reviewing final notes.');return}
-  ensureReview(current);reviewDraft=structuredClone(current.reviewSegments);finalPage=0;summaryEnabled=!!current.includeSummary;summaryDraft=summaryEnabled?LectureMaterials.summarize(LectureReview.accepted(reviewDraft)):'';
+  ensureReview(current);reviewDraft=structuredClone(current.reviewSegments);finalPage=0;summaryEnabled=false;summaryEdited=false;summaryDraft='';
   if(!reviewDraft.length){toast('Add a passage first.');return}
   $('#final-review-content').innerHTML=finalReviewHtml();updateFinalPending();$('#final-review').showModal();
 }
 async function generateFinal(){
-  if(!reviewDraft||LectureReview.pending(reviewDraft))return;
+  if(finalGenerating||!reviewDraft||LectureReview.pending(reviewDraft))return;
   const transcript=LectureReview.accepted(reviewDraft);
   if(!transcript){toast('Keep at least one teacher explanation.');return}
+  finalGenerating=true;
+  const generateButton=$('#final-review [data-action="confirm-final"]');
+  const reviewContent=$('#final-review-content');if(reviewContent)reviewContent.inert=true;
+  if(generateButton){generateButton.disabled=true;generateButton.textContent='Generating…'}
+  try{
   const built=LectureVisuals.build(transcript,current.scenes,current.flagDecisions||{});
-  try{built.scenes=await LectureMaterials.enrich(current,built.scenes)}
-  catch(err){toast('Could not read study materials: '+err.message);return}
+  built.scenes=await LectureMaterials.enrich(current,built.scenes);
+  let summaryResult=null;
+  if(summaryEnabled){
+    const text=summaryDraft.trim()||LectureMaterials.summarize(transcript);
+    const scenes=LectureVisuals.build(text,[],{}).scenes;
+    summaryResult={text,scenes:await LectureMaterials.enrich(current,scenes)};
+  }
   current.reviewSegments=structuredClone(reviewDraft);
   current.transcript=transcript;current.scenes=built.scenes;current.flags=built.flags;
   current.finalSnapshot=structuredClone({title:current.title+' · Final',transcript,scenes:built.scenes,formulaReferences:current.formulaReferences||[],youtubeReferences:current.youtubeReferences||[],personal:current.personal});
@@ -179,11 +199,9 @@ async function generateFinal(){
     materials:structuredClone(current.materials||[]),youtubeReferences:structuredClone(current.youtubeReferences||[]),
     formulaReferences:structuredClone(current.formulaReferences||[]),reviewSegments:structuredClone(reviewDraft)};
   save(full);
-  if(summaryEnabled){
-    const text=summaryDraft.trim()||LectureMaterials.summarize(transcript);
-    const summary=LectureVisuals.build(text,[],{}).scenes;
-    const enriched=await LectureMaterials.enrich(current,summary);
-    const separate={...newSession(),isFinalNote:true,title:current.title+' · Summary',transcript:text,scenes:enriched,
+  if(summaryResult){
+    const {text,scenes}=summaryResult;
+    const separate={...newSession(),isFinalNote:true,title:current.title+' · Summary',transcript:text,scenes,
       materials:structuredClone(current.materials||[]),youtubeReferences:structuredClone(current.youtubeReferences||[]),
       reviewSegments:[{id:crypto.randomUUID(),text,role:'teacher'}],sample:false};
     save(separate);
@@ -193,6 +211,11 @@ async function generateFinal(){
   const win=window.open(url,'lpn-final-'+current.id,'popup,width=960,height=760');
   const link=$('#final-link');if(link){link.hidden=false;link.href=url}
   toast('Final notes generated.');
+  }catch(err){toast('Could not generate notes: '+err.message)}
+  finally{
+    finalGenerating=false;if(reviewContent)reviewContent.inert=false;
+    if(generateButton?.isConnected){generateButton.textContent='Generate polished notes';updateFinalPending()}
+  }
 }
 function teacherStudio(){
   const list=sessions.filter(s=>s.role==='teacher');
@@ -293,7 +316,6 @@ function scenesHtml(){
   return flags+(cards||'<p class="hint">A scene will appear as meaningful lecture content arrives. Add text or start the microphone.</p>');
 }
 function workspace(){return '<div class="row"><div><div class="eyebrow">NOTE-TAKING WORKSPACE</div><h1 class="page-title">Lecture session</h1></div><div class="toolbar"><button class="secondary" data-action="export">Export text</button><button class="secondary" data-action="save">'+icon('file')+' Save session</button></div></div>'+
-  (current.role!=='teacher'?'<section class="summary-callout"><div><span class="summary-kicker">OPTIONAL STUDY TOOL</span><h2>Summary notes</h2><p>Get a shorter, separate copy alongside your full notes. Edit it during final review.</p></div><label class="summary-toggle"><input type="checkbox" id="workspace-summary" '+(current.includeSummary?'checked':'')+'> Create separate summary</label></section>':'')+
   '<div class="toolbar capture-controls"><button class="primary" id="record" data-action="record">'+icon('mic')+' Start capture</button><button class="secondary" id="stop" data-action="stop" disabled>'+icon('stop')+' Stop</button></div>'+
   '<label class="field">Session title<input id="title" value="'+esc(current.title)+'"></label>'+
   '<div class="workspace-grid"><section class="panel"><h2>Live transcript</h2><div class="row"><span class="status" id="record-status">Not Started</span></div>'+
@@ -607,6 +629,18 @@ document.addEventListener('click',async e=>{
   if(el.dataset.finalNav!==undefined&&reviewDraft){
     finalPage+=Number(el.dataset.finalNav);$('#final-review-content').innerHTML=finalReviewHtml();updateFinalPending();return;
   }
+  if(el.dataset.finalChoice&&reviewDraft){
+    const s=reviewDraft.find(s=>s.id===el.dataset.passageId);
+    if(!s||!['teacher','student'].includes(el.dataset.finalChoice))return;
+    s.role=el.dataset.finalChoice;
+    const card=el.closest('.final-passage');
+    if(card){
+      card.dataset.role=s.role;
+      card.querySelector('.passage-status').textContent=s.role==='teacher'?'Kept':'Excluded';
+      card.querySelectorAll('[data-final-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.finalChoice===s.role)));
+    }
+    refreshFinalSummary();updateFinalPending();return;
+  }
   if(el.dataset.finalBulk&&reviewDraft&&['teacher','student'].includes(el.dataset.finalBulk)){
     const visible=reviewDraft.slice(finalPage*15,(finalPage+1)*15);
     LectureReview.decide(visible,visible.map(s=>s.id),el.dataset.finalBulk);
@@ -629,7 +663,7 @@ document.addEventListener('click',async e=>{
     if(i<0||!area)return;
     const parts=LectureReview.split(reviewDraft[i],area.selectionStart);
     if(!parts){toast('Place the cursor between two parts of the passage.');return}
-    reviewDraft.splice(i,1,...parts);$('#final-review-content').innerHTML=finalReviewHtml();updateFinalPending();return;
+    reviewDraft.splice(i,1,...parts);refreshFinalSummary();$('#final-review-content').innerHTML=finalReviewHtml();updateFinalPending();return;
   }
   if(el.dataset.reviewQuestion!==undefined&&current?.role==='teacher'){
     current.questions[Number(el.dataset.reviewQuestion)].status='Reviewed';save();$('#teacher-board').outerHTML=teacherBoard();return;
@@ -682,15 +716,17 @@ document.addEventListener('click',async e=>{
       current.reviewSegments.push(LectureReview.segment(text));save();$('#review-input').value='';refreshReviewPanel(true);break;
     }
     case 'confirm-final':generateFinal();break;
-    case 'refresh-summary':summaryDraft=LectureMaterials.summarize(LectureReview.accepted(reviewDraft));if($('#summary-draft'))$('#summary-draft').value=summaryDraft;break;
-    case 'cancel-final':reviewDraft=null;$('#final-review').close();break;
+    case 'refresh-summary':
+      if(summaryEdited&&!confirm('Replace your edited summary with a new one from the kept passages?'))break;
+      summaryEdited=false;refreshFinalSummary();break;
+    case 'cancel-final':if(!finalGenerating){reviewDraft=null;$('#final-review').close()}break;
     case 'generate':if(current.role==='teacher')await generate();else openFinalReview();break;
   }
 });
 document.addEventListener('input',e=>{
   const el=e.target;
   if(el.dataset.finalText&&reviewDraft){
-    const s=reviewDraft.find(s=>s.id===el.dataset.finalText);if(s)s.text=el.value;updateFinalPending();return;
+    const s=reviewDraft.find(s=>s.id===el.dataset.finalText);if(s)s.text=el.value;refreshFinalSummary();updateFinalPending();return;
   }
   if(el.dataset.liveText&&reviewEnabled(current)){
     const s=current.reviewSegments.find(s=>s.id===el.dataset.liveText);if(s){s.text=el.value;save()}return;
@@ -836,6 +872,7 @@ document.addEventListener('click',e=>{
 },true);
 window.addEventListener('beforeunload',e=>{if(listening||localSpeech||busy){e.preventDefault();e.returnValue=''}});
 document.addEventListener('close',e=>{if(e.target.id==='final-review')reviewDraft=null},true);
+document.addEventListener('cancel',e=>{if(e.target.id==='final-review'&&finalGenerating)e.preventDefault()},true);
 document.addEventListener('focusout',e=>{
   if(e.target.matches?.('[data-live-text],#review-input,[data-group-selection]')&&!e.relatedTarget?.closest?.('#speech-review'))setTimeout(()=>refreshReviewPanel(),0);
 });
@@ -859,17 +896,12 @@ window.addEventListener('storage',e=>{
 });
 render();
 document.addEventListener('change',e=>{
-  if(e.target.id==='workspace-summary'&&current){current.includeSummary=e.target.checked;save(current);return}
   if(e.target.id!=='include-summary')return;
   summaryEnabled=e.target.checked;
-  if(current){current.includeSummary=summaryEnabled;save(current)}
-  if(summaryEnabled&&!summaryDraft){
-    summaryDraft=LectureMaterials.summarize(LectureReview.accepted(reviewDraft));
-    if($('#summary-draft'))$('#summary-draft').value=summaryDraft;
-  }
+  if(summaryEnabled)refreshFinalSummary();
   if($('#summary-options'))$('#summary-options').hidden=!summaryEnabled;
 });
-document.addEventListener('input',e=>{if(e.target.id==='summary-draft')summaryDraft=e.target.value});
+document.addEventListener('input',e=>{if(e.target.id==='summary-draft'){summaryDraft=e.target.value;summaryEdited=true}});
 fetch('/api/status').then(r=>r.json()).then(data=>{
   configured=!!data.configured;
   diarizationAvailable=!!data.diarization;
