@@ -93,3 +93,17 @@
 :root[data-theme=dark][data-palette] .sidebar .brand-mark{
   background:var(--lav);color:var(--deep);
 }
+
+/* Keep workflow cards distinct from the map in dark mode. */
+:root[data-theme=dark][data-palette] .route-map .route-stop{
+  background:color-mix(in srgb,var(--white) 76%,var(--purple));
+  border:2px solid color-mix(in srgb,var(--purple) 72%,#647477);
+  box-shadow:0 3px 8px #0005;
+  color:var(--ink);
+}
+:root[data-theme=dark][data-palette] .route-map .route-stop h3{
+  color:#f4f6f5;
+}
+:root[data-theme=dark][data-palette] .route-map .route-line{
+  color:var(--deep);
+}
