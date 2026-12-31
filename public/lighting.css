@@ -1,0 +1,95 @@
+/* A centered pool of ambient light, with a keyboard-accessible pull cord. */
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --paper:#171e21;--white:#222b2e;--line:#394447;--ink:#eef1ef;--muted:#b3bfbe;
+  --deep:#c1d9d5;--purple:#9dbfbb;--lav:#303c3f;
+  background:#171e21;color:var(--ink);
+}
+:root[data-theme=dark][data-palette]{
+  --paper:#171e21;--white:#222b2e;--line:#394447;--ink:#eef1ef;--muted:#b3bfbe;
+  --deep:#c1d9d5;--purple:#9dbfbb;--lav:#303c3f;--side:#222b2e;--side-active:#344246;
+}
+:root[data-theme=dark] body,:root[data-theme=dark][data-palette] .reader-body{
+  background:radial-gradient(ellipse 75% 48% at 50% 0%,#465658 0%,#2a3639 42%,#171e21 100%) fixed;
+}
+:root[data-theme=dark][data-ambient=off]{
+  --paper:#101619;--white:#192124;--line:#303a3d;--ink:#e5eae8;--muted:#aab6b5;
+  --deep:#bad1cd;--purple:#91aaa7;--lav:#263034;--side:#192124;--side-active:#293437;
+  background:#101619;
+}
+:root[data-theme=dark][data-ambient=off] body,:root[data-theme=dark][data-palette][data-ambient=off] .reader-body{
+  background:radial-gradient(ellipse 75% 48% at 50% 0%,#263235 0%,#192226 45%,#101619 100%) fixed;
+}
+:root[data-theme=dark][data-palette] .sidebar{background:var(--white);border-color:var(--line)}
+:root[data-theme=dark][data-palette] .route-map{background:var(--lav)}
+:root[data-theme=dark] .studio-hero{background:var(--white);border-color:var(--line)}
+:root[data-theme=dark] .cover{background:transparent}
+:root[data-theme=dark] .cover-theme{background:var(--white);color:var(--ink)}
+.ambient-pull{
+  position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:30;
+  width:38px;height:64px;display:flex;align-items:center;flex-direction:column;
+  padding:0;background:transparent;border:0;cursor:pointer;
+}
+.ambient-pull[hidden]{display:none!important}
+.ambient-cord{width:2px;height:42px;background:#a6b3b1;box-shadow:0 0 3px #101619}
+.ambient-knob{width:12px;height:17px;border-radius:7px;background:#becbc7;border:1px solid #788a87}
+.ambient-pull[aria-pressed=false] .ambient-knob{background:#667573}
+.ambient-pull:active .ambient-knob{transform:translateY(4px)}
+.ambient-hint{
+  position:absolute;top:65px;left:50%;transform:translateX(-50%);white-space:nowrap;
+  background:#202a2d;color:#eef1ef;border:1px solid #485659;border-radius:6px;
+  padding:4px 8px;font-size:11px;opacity:0;pointer-events:none;
+}
+.ambient-pull:hover .ambient-hint,.ambient-pull:focus-visible .ambient-hint{opacity:1}
+.cover-departing .cover-main,.cover-departing .cover-footer,.cover-departing .cover-theme{
+  opacity:0;transform:translateY(-4px);transition:opacity .25s ease,transform .25s ease;
+}
+.intro-arrival{background:#f5d65c}
+:root[data-theme=dark] .intro-arrival{background:#263235}
+@media(prefers-reduced-motion:reduce){
+  .cover-departing .cover-main,.cover-departing .cover-footer,.cover-departing .cover-theme{transition:none}
+}
+
+:root[data-theme=dark] .cover:before,:root[data-theme=dark] .cover:after{display:none}
+
+/* Dark notes retain their folder or note hue across the workspace and reader. */
+:root[data-theme=dark][data-palette]{
+  --note-tint:hsl(var(--h,43) 55% 38%);
+  --paper:color-mix(in srgb,#171e21 87%,var(--note-tint));
+  --white:color-mix(in srgb,#222b2e 80%,var(--note-tint));
+  --line:color-mix(in srgb,#394447 78%,var(--note-tint));
+  --lav:color-mix(in srgb,#303c3f 72%,var(--note-tint));
+  --deep:hsl(var(--h,43) 42% 80%);
+  --purple:hsl(var(--h,43) 37% 67%);
+  --ambient-glow:color-mix(in srgb,#465658 67%,var(--note-tint));
+  --ambient-mid:color-mix(in srgb,#2a3639 78%,var(--note-tint));
+}
+:root[data-theme=dark][data-palette] body,:root[data-theme=dark][data-palette] .reader-body{
+  background:radial-gradient(ellipse 75% 48% at 50% 0%,var(--ambient-glow) 0%,var(--ambient-mid) 42%,var(--paper) 100%) fixed;
+}
+:root[data-theme=dark][data-palette][data-ambient=off]{
+  --paper:color-mix(in srgb,#101619 90%,var(--note-tint));
+  --white:color-mix(in srgb,#192124 83%,var(--note-tint));
+  --line:color-mix(in srgb,#303a3d 80%,var(--note-tint));
+  --lav:color-mix(in srgb,#263034 75%,var(--note-tint));
+  --deep:hsl(var(--h,43) 35% 76%);
+  --purple:hsl(var(--h,43) 30% 62%);
+  --ambient-glow:color-mix(in srgb,#263235 78%,var(--note-tint));
+  --ambient-mid:color-mix(in srgb,#192226 85%,var(--note-tint));
+  background:var(--paper);
+}
+:root[data-theme=dark][data-palette][data-ambient=off] body,
+:root[data-theme=dark][data-palette][data-ambient=off] .reader-body{
+  background:radial-gradient(ellipse 75% 48% at 50% 0%,var(--ambient-glow) 0%,var(--ambient-mid) 45%,var(--paper) 100%) fixed;
+}
+
+:root[data-theme=dark][data-palette] .primary,
+:root[data-theme=dark][data-palette] .primary:hover{
+  background:var(--purple);color:#151b1d;border-color:transparent;
+}
+:root[data-theme=dark][data-palette] .primary:hover{
+  background:var(--deep);
+}
+:root[data-theme=dark][data-palette] .sidebar .brand-mark{
+  background:var(--lav);color:var(--deep);
+}

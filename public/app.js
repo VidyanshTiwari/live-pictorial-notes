@@ -8,6 +8,10 @@ const icons = {
   arrow:'<path d="M4 12h16m-6-6 6 6-6 6"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
   file:'<path d="M6 3h8l5 5v13H6zM14 3v6h5M9 13h7m-7 4h7"/>',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/>',
+  settings:'<path d="m10 3-.6 2.3-2 .9-2.1-1.1-2 3.5 1.8 1.6v2.4l-1.8 1.6 2 3.5 2.1-1.1 2 .9L10 21h4l.6-2.5 2-.9 2.1 1.1 2-3.5-1.8-1.6v-2.4l1.8-1.6-2-3.5-2.1 1.1-2-.9L14 3z"/><circle cx="12" cy="12" r="3"/>',
+  folder:'<path d="M3 6h7l2 3h9v11H3z"/>',
+  moon:'<path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11z"/>',
   stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>'
 };
 function icon(name){return '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">'+(icons[name]||'')+'</svg>'}
@@ -16,6 +20,12 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
 let sessions=read('lpn-sessions',[]), page='home', current=null, configured=false;
+let folders=read('lpn-folders-v1',[]), folderFilter='all', editingFolder=null, libraryView='all', movingNote=null, coloringNote=null, draggedNote=null, pointerDrag=null, suppressDragClick=false;
+if(!Array.isArray(folders))folders=[];
+const paletteNames={amber:'Amber',coral:'Coral',mint:'Mint',sky:'Sky blue',lavender:'Lavender',rose:'Rose'};
+const validColor=c=>Object.hasOwn(paletteNames,c)?c:'amber';
+const noteColor=s=>validColor(s?.color||folders.find(f=>f.id===s?.folderId)?.color);
+function paletteOptions(inherit=false){return (inherit?'<option value="">Inherit folder color</option>':'')+Object.entries(paletteNames).map(([id,name])=>'<option value="'+id+'">'+name+'</option>').join('')}
 let recorder=null, stream=null, listening=false, queue=Promise.resolve(), segmentDone=Promise.resolve(), timer=null, busy=false, toastTimer;
 let browserRec=null, speechFailed=false;
 let localSpeech=null, localStarting=false;
@@ -68,7 +78,7 @@ function showError(message){lastError=message;const box=$('#workspace-error');if
 function toast(message){const t=$('#toast');t.textContent=message;t.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display='none',4000)}
 function persist(){try{localStorage.setItem('lpn-sessions',JSON.stringify(sessions));$('#count').textContent=sessions.length;return true}catch{toast('Storage is full. Export your notes before closing.');return false}}
 function save(session=current){if(!session)return;session.updated=new Date().toISOString();const i=sessions.findIndex(s=>s.id===session.id);if(i<0)sessions.unshift(session);else sessions[i]=session;persist()}
-function newSession(){return {id:crypto.randomUUID(),title:'Untitled lecture',created:new Date().toISOString(),updated:new Date().toISOString(),transcript:'',scenes:[],personal:'',sample:false,mode:'local',language:'auto',source:'mic',speechModel:'base',formulaReferences:[],reviewSegments:[]}}
+function newSession(){return {id:crypto.randomUUID(),title:'Untitled lecture',created:new Date().toISOString(),updated:new Date().toISOString(),transcript:'',scenes:[],personal:'',sample:false,mode:'local',language:'auto',source:'mic',speechModel:'base',formulaReferences:[],reviewSegments:[],...(page==='notes'&&folders.some(f=>f.id===folderFilter)?{folderId:folderFilter}:{})}}
 let reviewDraft=null,reviewGroupIndex=0,finalPage=0;
 const groupChoices=new Map();
 function reviewEnabled(session){return session?.role!=='teacher'&&Array.isArray(session?.reviewSegments)}
@@ -188,17 +198,45 @@ function teacherBoard(){
 }
 let questionFilter='all';
 function date(s){return new Date(s).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})}
-function nav(target){if(!['home','notes','teacher','workspace'].includes(target))return;if(recorder||browserRec||localSpeech||listening){toast('Stop audio capture before leaving the workspace.');return}page=target;render()}
-function card(s){return '<button class="note-card" data-open="'+esc(s.id)+'"><span class="tag">'+(s.sample?'Example':'Lecture notes')+'</span><h3>'+esc(s.title)+'</h3><p>'+date(s.updated)+' · '+s.scenes.length+' scenes</p></button>'}
-function home(){return '<section class="hero"><div class="hero-copy"><span class="pill">'+icon('spark')+' STUDENT WORKSPACE</span><h1>Live Pictorial Notes</h1><p>Turn a spoken lecture into clear notes and connected visual stories as you listen.</p><button class="primary" data-action="new">'+icon('mic')+' Start Note-taking</button></div><img class="hero-art" src="/hero.svg" alt="Illustration of a visual lecture board with notes and audio waves"></section>'+
-  '<div class="section-head"><div><div class="eyebrow">THE WORKFLOW</div><h2>From lecture to learning</h2><p>Three steps in your note-taking workspace.</p></div></div>'+
-  '<div class="steps">'+[['mic','Capture speech','Start your microphone and follow the live transcript.'],['spark','Organize notes','Turn the lecture into concise, editable study notes.'],['image','See the story','Explore visual scenes connected to each explanation.']].map((a,i)=>'<article class="step"><div class="step-top"><span class="step-icon">'+icon(a[0])+'</span><span class="step-num">0'+(i+1)+'</span></div><h3>'+a[1]+'</h3><p>'+a[2]+'</p></article>').join('')+'</div>'+
+function nav(target){if(!['home','notes','teacher','workspace','settings','info'].includes(target))return;if(recorder||browserRec||localSpeech||listening){toast('Stop audio capture before leaving the workspace.');return}page=target;render()}
+function card(s){return '<button class="note-card" data-color="'+noteColor(s)+'" data-open="'+esc(s.id)+'"><span class="tag">'+(s.sample?'Example':'Lecture notes')+'</span><h3>'+esc(s.title)+'</h3><p>'+date(s.updated)+' · '+s.scenes.length+' scenes</p></button>'}
+function home(){return '<section class="workspace-welcome"><div><div class="eyebrow">YOUR STUDY DESK</div><h1>Lecture workspace</h1><p>Listen, review, and turn lessons into illustrated notes.</p></div><button class="primary" data-action="new">Start a session</button></section>'+
+  '<div class="section-head"><div><div class="eyebrow">THE WORKFLOW</div><h2>Your route from lecture to notes</h2><p>Follow the path from listening to revision.</p></div></div>'+
+  '<section class="route-map" aria-label="Lecture workflow map"><svg class="route-line" viewBox="0 0 900 265" preserveAspectRatio="none" aria-hidden="true"><path d="M0 164C75 164 90 48 165 68S275 240 365 207 421 78 493 94 555 238 646 205 738 60 810 83 862 110 900 83" fill="none" stroke="currentColor" stroke-width="4" stroke-dasharray="9 10" stroke-linecap="round"/></svg><div class="route-stops">'+
+  ['Capture speech','Review the text','Read the story'].map((title,i)=>'<article class="route-stop route-stop-'+i+'"><h3>'+title+'</h3></article>').join('')+'</div></section>'+
   '<div class="section-head"><div><div class="eyebrow">YOUR LIBRARY</div><h2>Recent notes</h2></div><button class="text-button" data-nav="notes">View My Notes '+icon('arrow')+'</button></div>'+
   (sessions.length?'<div class="note-grid">'+sessions.slice(0,4).map(card).join('')+'</div>':'<div class="empty"><span class="empty-icon">'+icon('book')+'</span><div><h3>Your notes will appear here</h3><p>Start a lecture or explore an example visual story.</p></div><button class="secondary" data-action="example">Explore example</button></div>');
 }
-function library(){return '<div class="row"><div><div class="eyebrow">YOUR LIBRARY</div><h1 class="page-title">My Notes</h1><p class="subtext">Saved lectures on this browser.</p></div><button class="primary" data-action="new">'+icon('plus')+' New session</button></div><div class="section-head"></div>'+
-  (sessions.length?'<div class="note-grid">'+sessions.map(s=>'<div>'+card(s)+'<div class="toolbar"><button class="text-button" data-rename="'+esc(s.id)+'">Rename</button><button class="text-button" data-delete="'+esc(s.id)+'">Delete</button></div></div>').join('')+'</div>':'<div class="empty"><span class="empty-icon">'+icon('book')+'</span><div><h3>No saved sessions yet</h3><p>Start a new session to build your library.</p></div></div>');
+function library(){
+  const activeFolder=folders.find(f=>f.id===folderFilter);
+  const inFolder=folderFilter!=='all';
+  const visible=sessions.filter(s=>(!inFolder||(s.folderId||'unfiled')===folderFilter)&&(libraryView!=='unfiled'||!s.folderId));
+  const folderTile=(id,name,count)=>'<button class="library-folder" data-color="'+validColor(folders.find(f=>f.id===id)?.color)+'" data-folder-filter="'+esc(id)+'" data-drop-folder="'+esc(id)+'">'+icon('folder')+'<span><strong>'+esc(name)+'</strong><small>'+count+' notes</small></span></button>';
+  const showFolders=!inFolder&&['all','folders'].includes(libraryView);
+  const showNotes=inFolder||libraryView!=='folders';
+  const noteRow=s=>'<article class="library-row" data-color="'+noteColor(s)+'" draggable="true" data-drag-note="'+esc(s.id)+'"><span class="drag-handle" title="Drag note to a folder" aria-hidden="true">⠿</span>'+
+    '<button class="library-open" data-open="'+esc(s.id)+'">'+icon('file')+'<span><strong>'+esc(s.title)+'</strong><small>'+date(s.updated)+' · '+s.scenes.length+' scenes</small></span></button>'+
+    '<span class="row-location">'+esc(folders.find(f=>f.id===s.folderId)?.name||'Unsorted')+'</span>'+
+    '<details class="note-menu"><summary aria-label="Actions for '+esc(s.title)+'">⋯</summary><div class="note-menu-items">'+
+    '<button data-move-note="'+esc(s.id)+'">Move to folder</button><button data-color-note="'+esc(s.id)+'">Change color</button><button data-rename="'+esc(s.id)+'">Rename</button><button data-delete="'+esc(s.id)+'">Delete</button></div></details></article>';
+  return '<div class="row"><div><div class="eyebrow">YOUR LIBRARY</div><h1 class="page-title">My Notes</h1><p class="subtext">Organize your lecture notes and folders.</p></div><button class="primary" data-action="new">'+icon('plus')+' New session</button></div>'+
+    '<div class="library-toolbar"><label>Show <select id="library-filter" '+(inFolder?'disabled':'')+'>'+
+    [['all','Everything'],['folders','Folders'],['notes','Notes'],['unfiled','Unsorted notes']].map(([v,l])=>'<option value="'+v+'" '+(libraryView===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label>'+
+    '<div class="library-tools"><button class="secondary" data-folder-new>'+icon('plus')+' New folder</button></div></div>'+
+    (inFolder?'<div class="folder-actions"><button class="text-button" data-folder-filter="all">← All files</button>'+
+      (activeFolder?'<button class="text-button" data-folder-edit="'+esc(activeFolder.id)+'">Edit folder</button><button class="text-button" data-folder-remove="'+esc(activeFolder.id)+'">Remove folder</button>':'')+'</div>':'')+
+    (showFolders?'<section class="library-section"><h2>Folders</h2><div class="library-folders">'+
+      folderTile('unfiled','Unsorted',sessions.filter(s=>!s.folderId).length)+folders.map(f=>folderTile(f.id,f.name,sessions.filter(s=>s.folderId===f.id).length)).join('')+'</div></section>':'')+
+    (showNotes?'<section class="library-section"><h2>'+(inFolder?esc(activeFolder?.name||'Unsorted'):libraryView==='unfiled'?'Unsorted notes':'Notes')+'</h2>'+
+      (visible.length?'<div class="library-rows">'+visible.map(noteRow).join('')+'</div>':'<div class="empty"><div><h3>No notes here yet</h3><p>Start a session or move a saved note here.</p></div></div>')+'</section>':'')+
+    '<p class="hint">Drag a note onto a folder, or use its ⋯ menu to move it. Files are saved in this browser on this device.</p>';
 }
+function settingsPage(){return '<div class="eyebrow">WORKSPACE PREFERENCES</div><h1 class="page-title">Settings</h1><p class="subtext">Make the study desk comfortable for you.</p><div class="settings-list"><section class="panel"><h2>Appearance</h2><p>Switch between light and dark reading surfaces.</p><button class="secondary" data-theme-toggle>'+(document.documentElement?.dataset?.theme==='dark'?'Light mode':'Dark mode')+'</button></section><section class="panel"><h2>Note transitions</h2><p>Opening a note expands it into the workspace with a smooth color reveal.</p></section><section class="panel"><h2>Characters</h2><p>Choose narrator names, outfits and optional face photos.</p><button class="secondary" data-character-settings>Open character studio</button></section></div>'}
+function infoPage(){return '<div class="eyebrow">USER MANUAL</div><h1 class="page-title">What is Pictorial Notes Making?</h1><div class="about-copy"><p>It is a study workspace that turns a spoken lecture into a transcript and illustrated notes.</p><p>Start a session, choose your microphone or a shared browser tab, and review the text as it appears. The notes reader offers flipbook and continuous views.</p><p>Use My Notes to organize saved sessions into folders. Your notes stay in this browser on this device. Scientific corrections need your review.</p></div>'+
+  '<div class="manual-grid"><figure><img src="/manual-workspace.svg" alt="Example workspace with capture controls and a transcript"><figcaption>Lecture workspace</figcaption></figure>'+
+  '<figure><img src="/manual-visual.svg" alt="Example pictorial note showing the water cycle"><figcaption>Pictorial note</figcaption></figure>'+
+  '<figure><img src="/manual-library.svg" alt="Example library with colored folders and notes"><figcaption>Note library</figcaption></figure></div>'+
+  '<p class="manual-credit">Visual storytelling inspired by <a href="https://www.youtube.com/@OverSimplified" target="_blank" rel="noopener">OverSimplified</a>.</p>'}
 const glyphs={
   person:'<circle cx="0" cy="-15" r="10" fill="#f3c89e"/><path d="M0-5v24m0-17-15 9m15-9 15 9m-15 8-10 15m10-15 10 15" fill="none"/>',
   water:'<path d="M0-25C-7-13-17-4-17 8a17 17 0 0 0 34 0C17-4 7-13 0-25z" fill="#84c6e5"/><path d="M-10 8q0 9 8 11" fill="none" stroke="#fff"/>',
@@ -237,7 +275,7 @@ function scenesHtml(){
 function workspace(){return '<div class="row"><div><div class="eyebrow">NOTE-TAKING WORKSPACE</div><h1 class="page-title">Lecture session</h1></div><div class="toolbar"><button class="secondary" data-action="export">Export text</button><button class="secondary" data-action="save">'+icon('file')+' Save session</button></div></div>'+
   '<label class="field">Session title<input id="title" value="'+esc(current.title)+'"></label>'+
   '<div class="workspace-grid"><section class="panel"><h2>Live transcript</h2><div class="row"><span class="status" id="record-status">Not Started</span></div>'+
-  '<label class="field">Note-taking mode<select id="mode"><option value="local" '+(current.mode==='local'?'selected':'')+'>Free local transcription</option><option value="free" '+(!current.mode||current.mode==='free'?'selected':'')+'>Browser speech service</option><option value="openai" '+(current.mode==='openai'?'selected':'')+' '+(!configured?'disabled':'')+'>OpenAI API (paid)</option></select></label>'+
+  '<label class="field">Note-taking mode<select id="mode"><option value="local" '+(current.mode==='local'?'selected':'')+'>On-device speech</option><option value="free" '+(!current.mode||current.mode==='free'?'selected':'')+'>Browser speech service</option><option value="openai" '+(current.mode==='openai'?'selected':'')+' '+(!configured?'disabled':'')+'>OpenAI API (paid)</option></select></label>'+
     (current.mode==='local'?'<label class="field">Audio source<select id="source"><option value="mic" '+(current.source!=='tab'?'selected':'')+'>Microphone / nearby speaker</option><option value="tab" '+(current.source==='tab'?'selected':'')+'>One shared browser tab (e.g. Meet)</option></select></label><p class="hint" id="source-help">'+(current.source==='tab'?'Click Start capture, then select the meeting tab in the browser dialog and check Share tab audio. This website cannot list or select tabs itself.':'Uses your microphone. To capture a meeting playing in another tab directly, choose One shared browser tab.')+'</p>':'')+
     (current.mode==='local'?'<label class="field">Speech model<select id="speech-model">'+[['tiny','Tiny · fastest'],['base','Base · balanced'],['small','Small · more memory and time']].map(([v,l])=>'<option value="'+v+'" '+((current.speechModel||'base')===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label><p class="hint">Small improved the synthetic chemistry test on this computer. Browser speed can vary. <a href="/model-accuracy.html" target="_blank" rel="noopener">View measured results</a> · <a href="/speech-benchmark.html" target="_blank" rel="noopener">Compare your own audio</a></p>':'')+
     (current.mode==='local'&&current.role!=='teacher'?'<label class="field"><span><input id="diarization" type="checkbox" '+(current.diarization&&diarizationAvailable?'checked':'')+' '+(!diarizationAvailable?'disabled':'')+'> Experimental speaker hints</span></label><p class="hint">'+(diarizationAvailable?'Preferred model '+esc(installedSpeakerModels[0]?.label||'TitaNet')+'. A second installed model is used if the first fails. Labels restart each chunk and require review.':'Speaker hints require the local Node server and installed models. Hosted transcription still works.')+' <a href="/speaker-guide.html" target="_blank" rel="noopener">Speaker setup and test results</a></p>':'')+
@@ -258,10 +296,12 @@ function workspace(){return '<div class="row"><div><div class="eyebrow">NOTE-TAK
     (current.role==='teacher'?teacherBoard():'');
 }
 function render(){
+  const palette=page==='workspace'&&current?noteColor(current):page==='notes'?validColor(folders.find(f=>f.id===folderFilter)?.color):'amber';
+  if(document.documentElement?.dataset)document.documentElement.dataset.palette=palette;
   $('#count').textContent=sessions.length;
-  const names={home:'Overview',notes:'My Notes',teacher:'Teacher Studio',workspace:'Lecture session'};
-  $('#crumb').textContent=names[page];document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('active',b.dataset.nav===page));
-  $('#content').innerHTML=page==='home'?home():page==='notes'?library():page==='teacher'?teacherStudio():workspace();
+  const names={home:'Overview',notes:'My Notes',teacher:'Teacher Studio',settings:'Settings',info:'User Manual',workspace:'Lecture session'};
+  if($('#crumb'))$('#crumb').textContent=names[page];document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('active',b.dataset.nav===page));
+  $('#content').innerHTML=page==='home'?home():page==='notes'?library():page==='teacher'?teacherStudio():page==='settings'?settingsPage():page==='info'?infoPage():workspace();
   if(page==='workspace')updateControls();
 }
 function updateControls(){
@@ -436,7 +476,7 @@ async function generate(session=current,auto=false){
     if(session.title==='Untitled lecture'&&result.title)session.title=result.title;
     if(session===current&&page==='workspace'){
       if($('#scenes')&&!document.activeElement?.matches?.('.scene-edit'))$('#scenes').innerHTML=scenesHtml();
-      $('#title').value=session.title
+      if($('#title'))$('#title').value=session.title
     }
     save(session);if(!auto)toast(session.mode==='openai'?'Illustrated notes generated.':'Free local notes generated.');
   }catch(e){showError('Notes generation failed: '+e.message);toast('Notes generation failed. See the message in the workspace.')}finally{busy=false;updateControls()}
@@ -450,10 +490,13 @@ const demo={
     {heading:'Precipitation and collection',explanation:'Heavy droplets fall as precipitation. Water collects in rivers and returns to the ocean.',labels:['Rain','Rivers','Ocean'],objects:['water','water','water']}
   ]
 };
-function openSession(session){
+function openSession(session,trigger){
   if(recorder||browserRec||localSpeech||listening){toast('Stop audio capture first.');return}
-  lastError='';current=session;page='workspace';render();
-  if(session.mode!=='openai'&&!session.edited&&session.transcript&&!session.scenes.some(s=>s.conceptKey))generate(session,true);
+  const open=()=>{
+    lastError='';current=session;page='workspace';render();
+    if(session.mode!=='openai'&&!session.edited&&session.transcript&&!session.scenes.some(s=>s.conceptKey))generate(session,true);
+  };
+  if(globalThis.NoteTransitions)NoteTransitions.open(open,trigger);else open();
 }
 function exportSession(){
   const s=current;
@@ -473,8 +516,52 @@ function downloadClips(){
   }
   failedClips=[];if($('#clip-recovery'))$('#clip-recovery').innerHTML='';
 }
+function moveLibraryNote(id,destination){
+  const note=sessions.find(s=>s.id===id);
+  if(!note||(destination!=='unfiled'&&!folders.some(f=>f.id===destination)))return false;
+  const previous=note.folderId;
+  if(destination==='unfiled')delete note.folderId;else note.folderId=destination;
+  if(!persist()){if(previous)note.folderId=previous;else delete note.folderId;return false}
+  toast('Moved to '+(folders.find(f=>f.id===destination)?.name||'Unsorted')+'.');
+  render();return true;
+}
 document.addEventListener('click',async e=>{
   const el=e.target.closest('button');if(!el)return;
+  if(el.dataset.folderFilter){folderFilter=el.dataset.folderFilter;libraryView='all';render();return}
+  if(el.dataset.moveNote){
+    const note=sessions.find(s=>s.id===el.dataset.moveNote);if(!note)return;
+    movingNote=note.id;$('#move-title').textContent=note.title;
+    $('#move-destination').innerHTML='<option value="unfiled">Unsorted</option>'+folders.map(f=>'<option value="'+esc(f.id)+'">'+esc(f.name)+'</option>').join('');
+    $('#move-destination').value=note.folderId||'unfiled';
+    $('#move-dialog').showModal();return;
+  }
+  if(el.dataset.colorNote){
+    const note=sessions.find(s=>s.id===el.dataset.colorNote);if(!note)return;
+    coloringNote=note.id;$('#note-color').innerHTML=paletteOptions(true);
+    $('#note-color').value=note.color||'';$('#color-dialog').showModal();return;
+  }
+  if(el.id==='color-cancel'){$('#color-dialog').close();coloringNote=null;return}
+  if(el.id==='move-cancel'){$('#move-dialog').close();movingNote=null;return}
+  if(el.hasAttribute('data-folder-new')||el.dataset.folderEdit){
+    editingFolder=el.dataset.folderEdit||null;
+    const folder=folders.find(f=>f.id===editingFolder);
+    $('#folder-title').textContent=folder?'Edit folder':'New folder';
+    $('#folder-name').value=folder?.name||'';$('#folder-error').textContent='';
+    $('#folder-color').innerHTML=paletteOptions();$('#folder-color').value=validColor(folder?.color);
+    $('#folder-dialog').showModal();return;
+  }
+  if(el.id==='folder-cancel'){$('#folder-dialog').close();return}
+  if(el.dataset.folderRemove){
+    const id=el.dataset.folderRemove;
+    if(!confirm('Remove this folder? Its notes will remain in Unfiled.'))return;
+    const previous=folders,affected=sessions.filter(s=>s.folderId===id);
+    affected.forEach(s=>delete s.folderId);
+    if(!persist()){affected.forEach(s=>s.folderId=id);return}
+    folders=folders.filter(f=>f.id!==id);
+    try{localStorage.setItem('lpn-folders-v1',JSON.stringify(folders))}
+    catch{folders=previous;affected.forEach(s=>s.folderId=id);persist();toast('Could not remove the folder.');return}
+    folderFilter='all';render();return;
+  }
   if(el.dataset.groupFill&&reviewEnabled(current)){
     for(const select of el.closest('.review-details').querySelectorAll('[data-group-selection]'))groupChoices.set(select.dataset.groupSelection,el.dataset.groupFill);
     refreshReviewPanel(true);return;
@@ -531,7 +618,7 @@ document.addEventListener('click',async e=>{
     current.flagDecisions??={};current.flagDecisions[el.dataset.flag]=el.dataset.include==='true';
     await generate(current,true);return;
   }
-  if(el.dataset.open){const s=sessions.find(x=>x.id===el.dataset.open);if(s)openSession(s);return}
+  if(el.dataset.open){const s=sessions.find(x=>x.id===el.dataset.open);if(s)openSession(s,el);return}
   if(el.dataset.rename){
     const s=sessions.find(x=>x.id===el.dataset.rename);if(!s)return;
     const name=prompt('Session title',s.title);if(name?.trim()){s.title=name.trim();save(s);render()}return;
@@ -601,6 +688,16 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const el=e.target;
+  if(el.id==='library-filter'){libraryView=['all','folders','notes','unfiled'].includes(el.value)?el.value:'all';folderFilter='all';render();return}
+  if(el.dataset.noteFolder){
+    const s=sessions.find(x=>x.id===el.dataset.noteFolder);if(!s)return;
+    const previous=s.folderId;
+    if(el.value==='unfiled')delete s.folderId;
+    else if(folders.some(f=>f.id===el.value))s.folderId=el.value;
+    else return;
+    if(!persist()){if(previous)s.folderId=previous;else delete s.folderId;return}
+    render();return;
+  }
   if(el.dataset.groupSelection){groupChoices.set(el.dataset.groupSelection,el.value);return}
   if(el.id==='review-limit'&&reviewEnabled(current)){
     current.reviewWordLimit=[80,180,300].includes(Number(el.value))?Number(el.value):180;reviewGroupIndex=0;save();refreshReviewPanel(true);return;
@@ -624,12 +721,105 @@ document.addEventListener('change',e=>{
     current.language=el.value;save();return;
   }
 });
+document.addEventListener('submit',e=>{
+  if(e.target.id==='color-form'){
+    e.preventDefault();const note=sessions.find(s=>s.id===coloringNote);if(!note)return;
+    const previous=note.color,value=$('#note-color').value;
+    if(value)note.color=validColor(value);else delete note.color;
+    if(!persist()){if(previous)note.color=previous;else delete note.color;return}
+    $('#color-dialog').close();coloringNote=null;render();return;
+  }
+  if(e.target.id==='move-form'){
+    e.preventDefault();if(moveLibraryNote(movingNote,$('#move-destination').value)){$('#move-dialog').close();movingNote=null}return;
+  }
+  if(e.target.id!=='folder-form')return;
+  e.preventDefault();const name=$('#folder-name').value.trim();
+  if(!name||folders.some(f=>f.id!==editingFolder&&f.name.toLowerCase()===name.toLowerCase())){
+    $('#folder-error').textContent='Enter a unique folder name.';return;
+  }
+  const color=validColor($('#folder-color').value);
+  const next=editingFolder?folders.map(f=>f.id===editingFolder?{...f,name,color}:f):[...folders,{id:crypto.randomUUID(),name,color}];
+  try{localStorage.setItem('lpn-folders-v1',JSON.stringify(next))}
+  catch{$('#folder-error').textContent='Storage is full. Folder was not saved.';return}
+  folders=next;if(!editingFolder){folderFilter='all';libraryView='all'}
+  $('#folder-dialog').close();render();
+});
+document.addEventListener('click',e=>{
+  const selected=e.target.closest('.note-menu');
+  document.querySelectorAll('.note-menu[open]').forEach(menu=>{if(menu!==selected)menu.open=false});
+},true);
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;
+  document.querySelectorAll('.note-menu[open]').forEach(menu=>{menu.open=false;menu.querySelector('summary')?.focus()});
+});
+document.addEventListener('dragstart',e=>{
+  const row=e.target.closest('[data-drag-note]');if(!row)return;
+  if(pointerDrag){
+    pointerDrag.ghost?.remove();pointerDrag.target?.classList.remove('drop-ready');
+    pointerDrag.row.classList.remove('dragging');pointerDrag=null;
+  }
+  draggedNote=row.dataset.dragNote;e.dataTransfer.effectAllowed='move';
+  e.dataTransfer.setData('text/plain',draggedNote);row.classList.add('dragging');
+});
+document.addEventListener('dragover',e=>{
+  const target=e.target.closest('[data-drop-folder]');if(!target||!draggedNote)return;
+  e.preventDefault();e.dataTransfer.dropEffect='move';target.classList.add('drop-ready');
+});
+document.addEventListener('dragleave',e=>{
+  const target=e.target.closest('[data-drop-folder]');
+  if(target&&!target.contains(e.relatedTarget))target.classList.remove('drop-ready');
+});
+document.addEventListener('drop',e=>{
+  const target=e.target.closest('[data-drop-folder]');if(!target||!draggedNote)return;
+  e.preventDefault();target.classList.remove('drop-ready');
+  const id=draggedNote;draggedNote=null;moveLibraryNote(id,target.dataset.dropFolder);
+});
+document.addEventListener('dragend',()=>{
+  draggedNote=null;document.querySelectorAll('.dragging,.drop-ready').forEach(el=>el.classList.remove('dragging','drop-ready'));
+});
+// Pointer dragging also supports touch and browsers that do not start HTML drag events.
+document.addEventListener('pointerdown',e=>{
+  const row=e.target.closest('[data-drag-note]');
+  if(!row||e.button!==0||e.target.closest('.note-menu'))return;
+  if(e.pointerType==='touch'&&!e.target.closest('.drag-handle'))return;
+  pointerDrag={row,id:row.dataset.dragNote,pointer:e.pointerId,x:e.clientX,y:e.clientY,ghost:null,target:null};
+});
+document.addEventListener('pointermove',e=>{
+  const d=pointerDrag;if(!d||e.pointerId!==d.pointer)return;
+  if(!d.ghost&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<7)return;
+  if(!d.ghost){
+    d.ghost=document.createElement('div');d.ghost.className='drag-ghost';
+    d.ghost.textContent=sessions.find(s=>s.id===d.id)?.title||'Note';
+    document.body.append(d.ghost);d.row.classList.add('dragging');
+    d.row.setPointerCapture?.(e.pointerId);
+  }
+  e.preventDefault();d.ghost.style.left=e.clientX+14+'px';d.ghost.style.top=e.clientY+14+'px';
+  const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-drop-folder]')||null;
+  if(target!==d.target){d.target?.classList.remove('drop-ready');target?.classList.add('drop-ready');d.target=target}
+},{passive:false});
+function finishPointerDrag(e,cancel=false){
+  const d=pointerDrag;if(!d||e.pointerId!==d.pointer)return;
+  pointerDrag=null;
+  if(!d.ghost)return;
+  const destination=d.target?.dataset.dropFolder;
+  d.ghost.remove();d.row.classList.remove('dragging');d.target?.classList.remove('drop-ready');
+  if(d.row.hasPointerCapture?.(e.pointerId))d.row.releasePointerCapture(e.pointerId);
+  suppressDragClick=true;setTimeout(()=>{suppressDragClick=false},0);
+  if(!cancel&&destination)moveLibraryNote(d.id,destination);
+}
+document.addEventListener('pointerup',e=>finishPointerDrag(e));
+document.addEventListener('pointercancel',e=>finishPointerDrag(e,true));
+document.addEventListener('click',e=>{
+  if(suppressDragClick){e.preventDefault();e.stopImmediatePropagation();suppressDragClick=false}
+},true);
 window.addEventListener('beforeunload',e=>{if(listening||localSpeech||busy){e.preventDefault();e.returnValue=''}});
 document.addEventListener('close',e=>{if(e.target.id==='final-review')reviewDraft=null},true);
 document.addEventListener('focusout',e=>{
   if(e.target.matches?.('[data-live-text],#review-input,[data-group-selection]')&&!e.relatedTarget?.closest?.('#speech-review'))setTimeout(()=>refreshReviewPanel(),0);
 });
 window.addEventListener('storage',e=>{
+  if(e.key==='lpn-folders-v1'){folders=read('lpn-folders-v1',[]);if(!Array.isArray(folders))folders=[];if(page==='notes')render();return}
+  if(e.key==='lpn-sessions'&&page==='notes'){sessions=read('lpn-sessions',[]);render();return}
   if(e.key!=='lpn-sessions'||!current)return;
   const incoming=read('lpn-sessions',[]).find(s=>s.id===current.id);
   if(!incoming)return;
@@ -647,7 +837,5 @@ fetch('/api/status').then(r=>r.json()).then(data=>{
   configured=!!data.configured;
   diarizationAvailable=!!data.diarization;
   installedSpeakerModels=Array.isArray(data.speakerModels)?data.speakerModels:[];
-  $('#connection').innerHTML='<i></i> Free mode available';
-  $('#connection').classList.add('ready');
   if(page==='workspace'&&!recorder&&!browserRec&&!localSpeech&&!listening)render();
-}).catch(()=>{$('#connection').innerHTML='<i></i> Free local notes';});
+}).catch(()=>{});

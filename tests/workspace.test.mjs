@@ -9,7 +9,7 @@ function workspace() {
   function element(selector) {
     if (!elements.has(selector)) elements.set(selector, {
       innerHTML: '', textContent: '', value: '', style: {},
-      classList: { toggle() {}, add() {}, remove() {} }
+      classList: { toggle() {}, add() {}, remove() {} }, close() {}, showModal() {}
     });
     return elements.get(selector);
   }
@@ -32,15 +32,77 @@ function workspace() {
   vm.runInContext(fs.readFileSync(new URL('../public/lecture-review.js', import.meta.url), 'utf8'), context);
   vm.runInContext(fs.readFileSync(new URL('../public/story.js', import.meta.url), 'utf8'), context);
   vm.runInContext(fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'), context);
-  return { element, events, storage, run: code => vm.runInContext(code, context) };
+  return { element, events, storage, document, run: code => vm.runInContext(code, context) };
 }
 
 test('dashboard excludes the retired planning view', () => {
   const app = workspace();
-  assert.match(app.element('#content').innerHTML, /Start Note-taking/);
+  assert.match(app.element('#content').innerHTML, /Start a session/);
   app.run("nav('plan')");
-  assert.match(app.element('#content').innerHTML, /Start Note-taking/);
+  assert.match(app.element('#content').innerHTML, /Start a session/);
   assert.doesNotMatch(app.element('#content').innerHTML, /Stack decision tracker|Learning checklist/);
+});
+
+test('folders organize saved notes and persist locally', () => {
+  const app=workspace();
+  app.run("current={...newSession(),title:'Chemistry lecture'};save();nav('notes')");
+  app.element('#folder-name').value='Chemistry';
+  app.events.submit({target:{id:'folder-form'},preventDefault(){}});
+  const folders=JSON.parse(app.storage.get('lpn-folders-v1'));
+  assert.equal(folders[0].name,'Chemistry');
+  const id=JSON.parse(app.storage.get('lpn-sessions'))[0].id;
+  app.events.change({target:{dataset:{noteFolder:id},value:folders[0].id}});
+  assert.equal(JSON.parse(app.storage.get('lpn-sessions'))[0].folderId,folders[0].id);
+  assert.match(app.element('#content').innerHTML,/Chemistry lecture/);
+  app.run("nav('settings')");
+  assert.match(app.element('#content').innerHTML,/Characters/);
+  app.run("nav('info')");
+  assert.match(app.element('#content').innerHTML,/What is Pictorial Notes Making/);
+});
+
+test('library shows folders and draggable notes and moves without losing content', () => {
+  const app=workspace();
+  app.run("current={...newSession(),title:'Cell division',transcript:'Mitosis'};save();folders=[{id:'bio',name:'Biology'}];nav('notes')");
+  const html=app.element('#content').innerHTML;
+  assert.match(html,/data-drop-folder="bio"/);
+  assert.match(html,/draggable="true"/);
+  assert.match(html,/Move to folder/);
+  assert.equal(app.run("moveLibraryNote(current.id,'bio')"),true);
+  const saved=JSON.parse(app.storage.get('lpn-sessions'))[0];
+  assert.equal(saved.folderId,'bio');
+  assert.equal(saved.transcript,'Mitosis');
+  app.events.change({target:{id:'library-filter',value:'unfiled',dataset:{}}});
+  assert.doesNotMatch(app.element('#content').innerHTML,/Cell division/);
+  assert.equal(app.run("moveLibraryNote(current.id,'missing')"),false);
+});
+
+test('pointer dragging moves a note into the target folder', () => {
+  const app=workspace();
+  app.run("current={...newSession(),title:'Motion'};save();folders=[{id:'physics',name:'Physics'}];nav('notes')");
+  const id=app.run('current.id');
+  const row={dataset:{dragNote:id},classList:{add(){},remove(){}},setPointerCapture(){}};
+  const folder={dataset:{dropFolder:'physics'},classList:{add(){},remove(){}}};
+  app.document.createElement=()=>({style:{},remove(){}});
+  app.document.body={append(){}};
+  app.document.elementFromPoint=()=>({closest:()=>folder});
+  const target={closest:s=>s==='[data-drag-note]'?row:null};
+  app.events.pointerdown({target,button:0,pointerType:'mouse',pointerId:1,clientX:0,clientY:0});
+  app.events.pointermove({pointerId:1,clientX:20,clientY:20,preventDefault(){}});
+  app.events.pointerup({pointerId:1});
+  assert.equal(JSON.parse(app.storage.get('lpn-sessions'))[0].folderId,'physics');
+});
+
+test('note colors inherit from folders and can be overridden', () => {
+  const app=workspace();
+  app.run("folders=[{id:'bio',name:'Biology',color:'mint'}];current={...newSession(),folderId:'bio'};save();nav('notes')");
+  assert.equal(app.run('noteColor(current)'),'mint');
+  assert.match(app.element('#content').innerHTML,/data-color="mint"/);
+  app.run("coloringNote=current.id");
+  app.element('#note-color').value='sky';
+  app.events.submit({target:{id:'color-form'},preventDefault(){}});
+  assert.equal(app.run('noteColor(current)'),'sky');
+  assert.equal(JSON.parse(app.storage.get('lpn-sessions'))[0].color,'sky');
+  assert.equal(app.run("validColor('unknown')"),'amber');
 });
 
 test('example and edits persist in local storage', () => {

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" role="img" aria-label="Illustration of colored note folders and a note list">
+  <rect width="480" height="270" fill="#dfcaef"/>
+  <rect x="24" y="20" width="432" height="230" rx="12" fill="#faf5ff" stroke="#79638b" stroke-width="2"/>
+  <g font-family="Arial,sans-serif" fill="#352840"><text x="44" y="50" font-size="18" font-weight="700">My Notes</text><text x="44" y="82" font-size="12" font-weight="700">Folders</text><text x="44" y="158" font-size="12" font-weight="700">Notes</text></g>
+  <g stroke="#79638b"><rect x="44" y="91" width="118" height="47" rx="8" fill="#f7d978"/><rect x="171" y="91" width="118" height="47" rx="8" fill="#bce5d1"/><rect x="298" y="91" width="118" height="47" rx="8" fill="#d9c6f2"/></g>
+  <g font-family="Arial,sans-serif" font-size="11" font-weight="700" fill="#352840"><text x="56" y="119">Physics</text><text x="183" y="119">Biology</text><text x="310" y="119">Chemistry</text></g>
+  <rect x="44" y="168" width="372" height="34" rx="6" fill="#fffaff" stroke="#a68db8"/><path d="M45 174v22" stroke="#7c56b5" stroke-width="5"/>
+  <rect x="44" y="209" width="372" height="27" rx="6" fill="#fffaff" stroke="#a68db8"/><path d="M45 213v19" stroke="#38a778" stroke-width="5"/>
+  <g fill="#352840" font-family="Arial,sans-serif" font-size="11"><text x="60" y="190">Atomic structure</text><text x="60" y="227">Cell division</text><text x="390" y="191" font-size="18">⋯</text><text x="390" y="228" font-size="18">⋯</text></g>
+</svg>

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5efe4">
+  <title>Pictorial Notes Making</title>
+  <script src="/theme.js"></script>
+  <script src="/intro-arrival.js"></script>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/studio.css">
+  <link rel="stylesheet" href="/workspace-polish.css">
+  <link rel="stylesheet" href="/palette.css">
+  <link rel="stylesheet" href="/refinements.css">
+  <link rel="stylesheet" href="/transitions.css">
+  <link rel="stylesheet" href="/lighting.css">
+</head>
+<body>
+  <div class="intro-arrival" aria-hidden="true"><span></span><span></span><span></span></div>
+  <div class="shell">
+    <aside class="sidebar">
+      <button class="brand" data-nav="home" aria-label="Pictorial Notes Making home">
+        <span class="brand-mark"><svg viewBox="0 0 40 40" fill="none"><path d="M8 9c5-1 9 0 12 4 3-4 7-5 12-4v20c-5-1-9 0-12 3-3-3-7-4-12-3z" stroke="currentColor" stroke-width="2.7" stroke-linejoin="round"/><path d="M20 13v18M12 15l4 1m-4 4 4 1m8-5 4-1m-4 6 4-1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+        <span class="sidebar-label">Pictorial Notes<small>Making</small></span>
+      </button>
+      <div class="nav-label">WORKSPACE</div>
+      <nav aria-label="Main navigation">
+        <button data-nav="home" class="nav active" aria-label="Overview"><span data-icon="home"></span><span class="sidebar-label">Overview</span></button>
+        <button data-nav="notes" class="nav" aria-label="My Notes"><span data-icon="book"></span><span class="sidebar-label">My Notes</span><b id="count">0</b></button>
+        <button data-nav="teacher" class="nav" aria-label="Teacher Studio"><span data-icon="file"></span><span class="sidebar-label">Teacher Studio</span></button>
+        <button data-nav="info" class="nav" aria-label="User Manual"><span data-icon="info"></span><span class="sidebar-label">User Manual</span></button>
+      </nav>
+      <div class="side-bottom"><a class="nav cover-link" href="/" aria-label="Cover page"><span data-icon="home"></span><span class="sidebar-label">Cover page</span></a><button class="nav" data-theme-toggle aria-label="Dark mode"><span data-icon="moon"></span><span class="sidebar-label" data-theme-label>Dark mode</span></button><button data-nav="settings" class="nav" aria-label="Settings"><span data-icon="settings"></span><span class="sidebar-label">Settings</span></button></div>
+    </aside>
+    <main>
+      <div id="content" class="content"></div>
+    </main>
+  </div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="final-review" class="review-dialog"><div id="final-review-content"></div></dialog>
+  <dialog id="folder-dialog" class="review-dialog folder-dialog">
+    <form id="folder-form">
+      <h2 id="folder-title">New folder</h2>
+      <label class="field">Folder name<input id="folder-name" required maxlength="60" autocomplete="off"></label>
+      <label class="field">Folder color<select id="folder-color"></select></label>
+      <p class="hint">Opening this folder uses its color across the workspace. Notes inherit it unless you choose a different color.</p>
+      <p id="folder-error" role="alert"></p>
+      <div class="toolbar"><button class="primary" type="submit">Save folder</button><button class="secondary" id="folder-cancel" type="button">Cancel</button></div>
+    </form>
+  </dialog>
+  <dialog id="color-dialog" class="review-dialog folder-dialog">
+    <form id="color-form">
+      <h2>Note color</h2>
+      <label class="field">Color<select id="note-color"></select></label>
+      <p class="hint">Opening this note and its reader uses the selected color.</p>
+      <div class="toolbar"><button class="primary" type="submit">Save color</button><button class="secondary" type="button" id="color-cancel">Cancel</button></div>
+    </form>
+  </dialog>
+  <dialog id="move-dialog" class="review-dialog folder-dialog">
+    <form id="move-form">
+      <h2>Move note</h2>
+      <p id="move-title"></p>
+      <label class="field">Destination folder<select id="move-destination"></select></label>
+      <div class="toolbar"><button class="primary" type="submit">Move here</button><button class="secondary" type="button" id="move-cancel">Cancel</button></div>
+    </form>
+  </dialog>
+  <script src="/science.js" defer></script>
+  <script src="/scientific-review.js" defer></script>
+  <script src="/chemistry-check.js" defer></script>
+  <script src="/character-settings.js" defer></script>
+  <script src="/character-ui.js" defer></script>
+  <script src="/lecture-review.js" defer></script>
+  <script src="/teacher-tools.js" defer></script>
+  <script src="/visuals.js" defer></script>
+  <script src="/local-speech.js" defer></script>
+  <script src="/diarization-client.js" defer></script>
+  <script src="/note-transitions.js" defer></script>
+  <script src="/app.js" defer></script>
+  <script src="/scientific-ui.js" defer></script>
+</body>
+</html>
