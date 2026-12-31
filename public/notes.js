@@ -95,6 +95,7 @@ function card(p,i){
 function render(force=false){
   if($('#summarize-note')){
     $('#summarize-note').hidden=studentView;
+    if($('#reader-summary-callout'))$('#reader-summary-callout').hidden=studentView;
     $('#summarize-note').disabled=!session?.transcript?.trim()&&!session?.scenes?.length;
   }
   if(!force&&document.activeElement?.matches('textarea,input,select'))return;

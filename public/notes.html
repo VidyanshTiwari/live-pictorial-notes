@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/refinements.css">
   <link rel="stylesheet" href="/lighting.css?v=3">
   <link rel="stylesheet" href="/materials.css">
+  <link rel="stylesheet" href="/summary-tools.css?v=1">
   <script src="/materials.js" defer></script>
   <script src="/reader-materials.js" defer></script>
   <script src="/reader-palette.js" defer></script>
@@ -20,7 +21,7 @@
   <script src="/visuals.js" defer></script>
   <script src="/story.js" defer></script>
   <script src="/reader-pages.js" defer></script>
-  <script src="/notes.js?v=materials1" defer></script>
+  <script src="/notes.js?v=summary3" defer></script>
   <script src="/reader-summary.js" defer></script>
 </head>
 <body class="reader-body">
@@ -34,11 +35,14 @@
       <button id="continuous" type="button">Continuous</button>
     </div>
     <button class="secondary" id="latest" type="button">Go to latest</button>
-    <button class="secondary" id="summarize-note" type="button">Summarize notes</button>
     <label><input type="checkbox" id="narrate" checked> Stickman narration</label>
     <label><input type="checkbox" id="shorten"> Short explanations</label>
     <label><input type="checkbox" id="jokes" checked> Character comments</label>
   </div>
+  <section class="summary-callout reader-summary-callout" id="reader-summary-callout">
+    <div><span class="summary-kicker">OPTIONAL STUDY TOOL</span><h2>Need a shorter version?</h2><p>Create an editable summary as a separate note. Your full notes stay unchanged.</p></div>
+    <button class="summary-action" id="summarize-note" type="button">Summarize notes</button>
+  </section>
   <main id="reader" class="reader" aria-live="polite"></main>
   <dialog id="summary-dialog" class="review-dialog">
     <form id="summary-form">
