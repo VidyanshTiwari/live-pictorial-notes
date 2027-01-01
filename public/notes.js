@@ -3,6 +3,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const sessionId=new URLSearchParams(location.search).get('session');
 const studentView=new URLSearchParams(location.search).get('view')==='student';
 const finalView=new URLSearchParams(location.search).get('view')==='final';
+const liveReader=new URLSearchParams(location.search).get('live')==='1'&&!finalView;
 let view='flip', pageIndex=0, narrate=true, shorten=false, jokes=true, preview=null, session=null, signature='';
 let previousPages=null, unseenPages=0;
 let lastCharacterIndex=null, characterChanges=0, dockTimer=null, observer=null;
@@ -31,10 +32,10 @@ function liveReviewPrompt(){
     '<button class="secondary" data-review-choice="student" data-ids="'+ids+'">Exclude group as student</button></div>'+
     '<p class="hint">For mixed passages or other groups, use the lecture workspace.</p></aside>';
 }
-function sceneVisual(s,i,body){
+function sceneVisual(s,i,body,key){
   const words=shorten?LectureStory.summary(body):body;
   const actor=LectureStory.profile(s,i);
-  return (globalThis.ScienceNotes?.html(body,formulaReview)||'')+(narrate?LectureVisuals.speaker(words,actor)+'<div class="character-label">'+esc(actor.name)+'</div>':
+  return (globalThis.ScienceNotes?.html(body,formulaReview)||'')+(narrate?LessonMotion.render(words,actor,key,s,liveReader&&!session?.isFinalNote)+'<div class="character-label">'+esc(actor.name)+'</div>':
     '<p class="reader-explanation">'+esc(words)+'</p>');
 }
 function speakerName(page){
@@ -87,7 +88,7 @@ function card(p,i){
   const content=p.type==='visual'
     ?(s.kind?LectureVisuals.draw(s):'')+(globalThis.ScienceNotes?.html(s.explanation,formulaReview)||'')+
       (ReaderPages.hasFormula(s.explanation)?'<p class="reader-explanation">'+esc(s.explanation.match(/[^.!?।]*[=→][^.!?।]*/)?.[0]||'See the formula in the explanation.')+'</p>':'')
-    :sceneVisual(s,actorIndex,p.text)+(shorten?'<details class="source-words"><summary>Full teacher’s words</summary><p>'+esc(p.text)+'</p></details>':'');
+    :sceneVisual(s,actorIndex,p.text,p.key)+(shorten?'<details class="source-words"><summary>Full teacher’s words</summary><p>'+esc(p.text)+'</p></details>':'');
   return '<article class="reader-card" id="reader-page-'+i+'"><div class="row"><span class="tag">Page '+(i+1)+(p.type==='visual'?' · Diagram / formula':'')+'</span></div>'+
     '<h2>'+esc(ReaderPages.title(s))+'</h2>'+content+(p.type==='text'&&p.key.endsWith(':text:0')?ReaderMaterials.studyBox(s):'')+
     (!studentView?'<details class="reader-edit"><summary>Edit subtopic explanation</summary><label class="field">Full subtopic<textarea rows="5" data-edit="'+actorIndex+'">'+esc(s.explanation)+'</textarea></label><button class="primary" data-save="'+actorIndex+'">Save explanation</button><span class="hint" data-message="'+actorIndex+'"></span></details>':'')+'</article>';
@@ -125,6 +126,7 @@ function render(force=false){
     (videos?'<details class="science-tools"><summary>Video references</summary>'+videos+'</details>':'')+
     (studentView?'<section class="science-tools"><label class="field">My personal notes<textarea id="student-personal" rows="4"></textarea></label><button class="secondary" id="save-personal">Save personal notes</button><span id="personal-status" role="status"></span></section>':'');
   ReaderMaterials.decorate(reader,displayed,session.pageImages);
+  LessonMotion.mount(reader,liveReader&&!session?.isFinalNote);
   if(studentView){
     try{$('#student-personal').value=localStorage.getItem('lpn-personal-'+sessionId)||''}catch{}
     $('#save-personal').onclick=()=>{try{localStorage.setItem('lpn-personal-'+sessionId,$('#student-personal').value);$('#personal-status').textContent=' Saved separately.'}catch{$('#personal-status').textContent=' Could not save.'}};
@@ -192,7 +194,7 @@ document.addEventListener('click',e=>{
     document.querySelector('[data-message="'+i+'"]').textContent=' Saved';
   }catch{document.querySelector('[data-message="'+i+'"]').textContent=' Could not save.'}
 });
-window.addEventListener('storage',e=>{if(e.key==='lpn-sessions')refresh();if(e.key===CharacterSettings.key)render(true)});
+window.addEventListener('storage',e=>{if(e.key==='lpn-sessions')refresh();if(e.key===CharacterSettings.key||e.key==='lpn-lesson-motion')render(true)});
 window.addEventListener('lpn-characters-changed',()=>render(true));
 if(channel)channel.onmessage=e=>{if(e.data.type==='preview'&&e.data.sessionId===sessionId){preview=e.data.scene;render()}};
 ReaderMaterials.init({id:sessionId,student:studentView,final:finalView,read:readSessions,

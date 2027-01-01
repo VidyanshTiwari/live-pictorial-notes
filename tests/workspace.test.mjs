@@ -34,7 +34,7 @@ function workspace() {
   vm.runInContext(fs.readFileSync(new URL('../public/visuals.js', import.meta.url), 'utf8'), context);
   vm.runInContext(fs.readFileSync(new URL('../public/lecture-review.js', import.meta.url), 'utf8'), context);
   vm.runInContext(fs.readFileSync(new URL('../public/story.js', import.meta.url), 'utf8'), context);
-  for(const file of ['speech-preferences.js','materials.js','materials-ui.js']){
+  for(const file of ['speech-preferences.js','materials.js','materials-ui.js','lesson-motion.js']){
     vm.runInContext(fs.readFileSync(new URL('../public/'+file, import.meta.url), 'utf8'), context);
   }
   vm.runInContext(fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'), context);

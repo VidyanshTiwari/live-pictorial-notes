@@ -113,23 +113,29 @@ globalThis.LectureVisuals = (() => {
   const person='<circle cy="-32" r="14" fill="#f0c49c"/><path d="M0-18v38m0-26-24 16m24-16 24 16m-24 10-16 24m16-24 16 24" fill="none" stroke-width="3.5"/>';
   let figureId=0;
   function speaker(explanation,profile={}) {
-    const poses={
-      point:'M48 50v46m0-33-22 20-9-6m31-14 23 10 16-20m-39 43-16 39m16-39 18 39',
-      think:'M48 50v46m0-33-18 16 12 7m6-23 19-10-11-12m-8 49-16 39m16-39 18 39',
-      explain:'M48 50v46m0-33-24 12-10-12m34 0 24 12 17-12m-41 33-16 39m16-39 18 39'
-    };
     const clip='face-clip-'+(++figureId),face=/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(profile.face||'')?profile.face:'';
     const cloth=/^#[0-9a-f]{6}$/i.test(profile.outfitColor||'')?profile.outfitColor:'#83b5a2';
-    const outfit=profile.outfit?'<path d="M38 52l10 4 10-4 8 12-8 5v23H38V69l-8-5z" fill="'+cloth+'" stroke-width="2.5"/>'+
-      (profile.outfit==='jacket'?'<path d="M48 57v35m-8-37 8 12 8-12" fill="none" stroke-width="2"/>':profile.outfit==='hoodie'?'<path d="M37 52q-4-9 11-11 15 2 11 11m-17 9v8m12-8v8" fill="none" stroke-width="2"/>':profile.outfit==='sweater'?'<path d="M39 86h18" fill="none" stroke-width="2"/>':'') : '';
-    return '<div class="speaker-scene"><svg class="speaker-figure" viewBox="0 0 105 150" role="img" aria-label="Stick figure speaking">'+
+    const dressed=['shirt','sweater','jacket','hoodie'].includes(profile.outfit);
+    const longSleeve=dressed&&profile.outfit!=='shirt';
+    function arm(side){
+      const left=side==='left',sleeve=left?'M-3 -4 Q-8 -3 -16 8 L-10 14 L3 3Z':'M-3 -4 Q5 -6 16 4 L12 12 L-3 3Z';
+      const sleeveLong=left?'M-3 -4 Q-10 0 -16 7 L-20 4 L-23 9 L-13 15 L3 3Z':'M-3 -4 Q5 -6 16 4 L24 -5 L28 -2 L19 13 L-3 3Z';
+      const angle=profile.pose==='think'?(left?15:-100):profile.pose==='explain'?(left?-20:25):0;
+      return '<g transform="translate('+(left?'37':'59')+' 58) rotate('+angle+')"><g class="rig-arm rig-arm-'+side+'">'+
+        '<path d="'+(left?'M0 0l-13 11 -9-5':'M0 0l14 9 15-18')+'" fill="none"/>'+
+        (dressed?'<path d="'+(longSleeve?sleeveLong:sleeve)+'" fill="'+cloth+'" stroke-width="2.3"/>':'')+'</g></g>';
+    }
+    const outfit=dressed?'<path d="M36 52 Q48 57 60 52 L62 67 59 94 Q48 97 37 94 L34 67Z" fill="'+cloth+'" stroke-width="2.5"/>'+
+      (profile.outfit==='jacket'?'<path d="M48 57v37m-10-39 10 12 10-12" fill="none" stroke-width="2"/>':profile.outfit==='hoodie'?'<path d="M36 53q-4-12 12-13 16 1 12 13m-18 7v8m12-8v8m-14 15q8-5 16 0" fill="none" stroke-width="2"/>':profile.outfit==='sweater'?'<path d="M38 89h20" fill="none" stroke-width="2"/>':''):'';
+    return '<div class="speaker-scene" data-pose="'+(['point','think','explain'].includes(profile.pose)?profile.pose:'point')+'"><svg class="speaker-figure" viewBox="-14 0 132 150" role="img" aria-label="Stick figure speaking">'+
       '<ellipse cx="51" cy="139" rx="33" ry="5" fill="#dcd6ea"/>'+
-      '<g stroke="#39415b" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">'+
-      '<circle cx="48" cy="30" r="19" fill="'+(profile.color||'#f4cda8')+'"/>'+
+      '<g class="rig-body" stroke="#39415b" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">'+
+      '<g transform="translate(48 93)"><g class="rig-leg rig-leg-left"><path d="M0 0l-13 23 -4 16" fill="none"/></g><g class="rig-leg rig-leg-right"><path d="M0 0l14 23 4 16" fill="none"/></g></g>'+
+      '<path d="M48 48v46 M37 58Q48 54 59 58" fill="none"/>'+arm('left')+arm('right')+outfit+
+      '<g class="rig-head"><circle cx="48" cy="30" r="19" fill="'+(/^#[0-9a-f]{6}$/i.test(profile.color||'')?profile.color:'#f4cda8')+'"/>'+
       (face?'<defs><clipPath id="'+clip+'"><circle cx="48" cy="30" r="18"/></clipPath></defs><image href="'+face+'" x="30" y="12" width="36" height="36" clip-path="url(#'+clip+')"/>':'<path d="M43 27h1m10 0h1m-12 8q6 5 12-1" fill="none" stroke-width="2.3"/>'+
       (profile.accessory==='glasses'?'<path d="M36 25h12v7H36zM50 25h12v7H50zM48 28h2" fill="none" stroke-width="1.8"/>':profile.accessory==='cap'?'<path d="M29 21q17-25 36-1l10 4H29z" fill="#83b5a2" stroke-width="2"/>':''))+
-      '<path d="'+(poses[profile.pose]||poses.point)+'" fill="none"/>'+outfit+
-      '<path d="M87 57l5-7m-5 7 8-3" fill="none" stroke-width="2.4"/></g></svg>'+
+      '</g></g></svg>'+
       '<div class="speech-bubble">'+escape(explanation)+'</div></div>';
   }
   const arrow=(x1,y1,x2,y2,color='#6b7592')=>{

@@ -1,0 +1,32 @@
+.speaker-figure {animation:none}
+:root[data-theme=dark] .speaker-figure .rig-body {stroke:#c4cce1}
+:root[data-theme=dark] .speaker-figure > ellipse {fill:#554b66}
+.lesson-player .speaker-figure {width:108px;max-width:108px;min-width:76px;flex:0 0 108px}
+.lesson-player .rig-arm,.lesson-player .rig-leg,.lesson-player .rig-head {transform-origin:0 0}
+.lesson-player .rig-head {transform-origin:48px 48px}
+.lesson-player.is-playing:not([data-movement=still]) .rig-arm-left {animation:arm-left 1.8s ease-in-out infinite}
+.lesson-player.is-playing:not([data-movement=still]) .rig-arm-right {animation:arm-right 1.8s ease-in-out infinite}
+.lesson-player.is-playing:not([data-movement=still]) .rig-head {animation:head-gesture 2.6s ease-in-out infinite}
+.lesson-player.is-playing:is([data-movement=walk],[data-movement=scene]) .rig-body {animation:walk-body 3.6s ease-in-out infinite}
+.lesson-player.is-playing:is([data-movement=walk],[data-movement=scene]) .rig-leg-left {animation:leg-left .85s ease-in-out infinite}
+.lesson-player.is-playing:is([data-movement=walk],[data-movement=scene]) .rig-leg-right {animation:leg-right .85s ease-in-out infinite}
+.lesson-player.is-playing[data-movement=scene] .rig-arm-right {animation:arm-scene 1.2s ease-in-out infinite}
+@keyframes arm-left {0%,100%{transform:rotate(0)}50%{transform:rotate(13deg)}}
+@keyframes arm-right {0%,100%{transform:rotate(0)}50%{transform:rotate(-19deg)}}
+@keyframes arm-scene {0%,100%{transform:rotate(0)}35%{transform:rotate(-32deg)}70%{transform:rotate(12deg)}}
+@keyframes head-gesture {0%,100%{transform:rotate(0)}50%{transform:rotate(5deg)}}
+@keyframes walk-body {0%,100%{transform:translateX(-7px)}50%{transform:translateX(7px)}}
+@keyframes leg-left {0%,100%{transform:rotate(-8deg)}50%{transform:rotate(9deg)}}
+@keyframes leg-right {0%,100%{transform:rotate(9deg)}50%{transform:rotate(-8deg)}}
+.lesson-controls {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 14px}
+.lesson-controls button {min-height:36px}
+.lesson-count {font-size:.85rem;color:var(--muted)}
+.lesson-full {border-top:1px solid var(--line);padding-top:12px}
+.lesson-full p {white-space:pre-wrap;line-height:1.55;margin:4px 0}
+.lesson-props .story-figure {max-width:480px;margin:8px auto}
+.lesson-player.is-playing .lesson-props .scene-arrow {stroke-dasharray:12 5;animation:flow-arrow 1.2s linear infinite}
+@keyframes flow-arrow {to{stroke-dashoffset:-34}}
+@media(max-width:520px){.lesson-player .speaker-figure{flex-basis:76px;max-width:76px}}
+@media(prefers-reduced-motion:reduce){
+  .lesson-player .rig-body,.lesson-player .rig-arm,.lesson-player .rig-leg,.lesson-player .rig-head,.lesson-player .scene-arrow {animation:none!important}
+}
