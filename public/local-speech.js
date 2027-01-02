@@ -107,8 +107,9 @@ globalThis.LocalSpeech=class LocalSpeech {
     const id=++this.nextId;
     let done;const promise=new Promise(resolve=>done=resolve);
     this.pending.set(id,{done,promise,hadOverlap});
-    if(this.diarize&&globalThis.DiarizationClient){
-      const analysis=DiarizationClient.analyze(audio).then(result=>this.onSpeaker?.(id,result.segments,null,result.label))
+    if(this.diarize&&globalThis.BrowserSpeaker){
+      this.speakerEngine||=new BrowserSpeaker();
+      const analysis=this.speakerEngine.analyze(audio).then(result=>this.onSpeaker?.(id,result,null,'On-device voice matching'))
         .catch(error=>this.onSpeaker?.(id,[],error.message)).finally(()=>this.analyses.delete(analysis));
       this.analyses.add(analysis);
     }
@@ -120,7 +121,7 @@ globalThis.LocalSpeech=class LocalSpeech {
     const pending=this.pending.get(m.id);
     if(m.type==='result'&&m.text.trim()){
       const text=pending?.hadOverlap?LocalSpeech.removeOverlap(this.lastText||'',m.text.trim()):m.text.trim();
-      this.lastText=m.text.trim();if(text)this.onText(text,m.id);
+      this.lastText=m.text.trim();if(text)this.onText(text,m.id,pending?.hadOverlap?null:m.chunks);
     }
     if(m.type==='error')this.onError('Local transcription failed: '+m.message);
     if(pending){pending.done();this.pending.delete(m.id)}
@@ -133,9 +134,11 @@ globalThis.LocalSpeech=class LocalSpeech {
     this.stream?.getTracks().forEach(t=>t.stop());
     await Promise.all([...this.pending.values()].map(p=>p.promise));
     await Promise.all([...this.analyses]);
+    this.speakerEngine?.close();this.speakerEngine=null;
     await this.close();
   }
   async close(){
+    this.speakerEngine?.close();this.speakerEngine=null;
     this.stopping=true;this.active=false;this.stream?.getTracks().forEach(t=>t.stop());
     this.node?.disconnect();this.input?.disconnect();this.silent?.disconnect();
     if(this.context&&this.context.state!=='closed')await this.context.close().catch(()=>{});

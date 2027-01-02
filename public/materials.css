@@ -15,3 +15,9 @@
 .study-match summary{cursor:pointer;font-weight:700}
 .study-match p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
 [hidden]{display:none!important}
+.note-attachment{margin:16px 0;text-align:center}
+.note-attachment .attached-note-image{margin:12px auto}
+.attachment-undo{max-width:980px;margin:8px auto;padding:0 16px;display:flex;align-items:center;gap:10px}
+.reader-body .reader-tools{position:sticky;top:0;z-index:7;background:var(--paper);padding:10px 16px;margin:0 auto 16px;border-bottom:1px solid var(--line)}
+.reader-card{scroll-margin-top:110px}
+@media(max-width:600px){.reader-card{scroll-margin-top:150px}}

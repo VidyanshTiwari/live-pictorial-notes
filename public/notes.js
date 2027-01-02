@@ -89,8 +89,12 @@ function card(p,i){
     ?(s.kind?LectureVisuals.draw(s):'')+(globalThis.ScienceNotes?.html(s.explanation,formulaReview)||'')+
       (ReaderPages.hasFormula(s.explanation)?'<p class="reader-explanation">'+esc(s.explanation.match(/[^.!?।]*[=→][^.!?।]*/)?.[0]||'See the formula in the explanation.')+'</p>':'')
     :sceneVisual(s,actorIndex,p.text,p.key)+(shorten?'<details class="source-words"><summary>Full teacher’s words</summary><p>'+esc(p.text)+'</p></details>':'');
-  return '<article class="reader-card" id="reader-page-'+i+'"><div class="row"><span class="tag">Page '+(i+1)+(p.type==='visual'?' · Diagram / formula':'')+'</span></div>'+
+  const voices=[...new Set((s.sources||[]).map(src=>src.speaker).filter(Number.isInteger))];
+  const labels=voices.map(n=>session?.speakerProfiles?.[n]?.name||'Speaker '+(n+1)).join(', ');
+  return '<article class="reader-card" id="reader-page-'+i+'"><div class="row"><span class="tag">Page '+(i+1)+(p.type==='visual'?' · Diagram / formula':'')+'</span>'+(labels?'<span class="hint">'+esc(labels)+'</span>':'')+'</div>'+
     '<h2>'+esc(ReaderPages.title(s))+'</h2>'+content+(p.type==='text'&&p.key.endsWith(':text:0')?ReaderMaterials.studyBox(s):'')+
+    (s.sources?.length?'<details class="source-words"><summary>Show original transcript passages</summary>'+s.sources.map(src=>'<p>'+
+      (Number.isInteger(src.speaker)?'<strong>'+esc(session?.speakerProfiles?.[src.speaker]?.name||'Speaker '+(src.speaker+1))+'</strong> · ':'')+esc(src.text)+'</p>').join('')+'</details>':'')+
     (!studentView?'<details class="reader-edit"><summary>Edit subtopic explanation</summary><label class="field">Full subtopic<textarea rows="5" data-edit="'+actorIndex+'">'+esc(s.explanation)+'</textarea></label><button class="primary" data-save="'+actorIndex+'">Save explanation</button><span class="hint" data-message="'+actorIndex+'"></span></details>':'')+'</article>';
 }
 function render(force=false){
@@ -125,7 +129,7 @@ function render(force=false){
   reader.innerHTML=liveReviewPrompt()+html+(refs?'<details class="science-tools"><summary>Added scientific references</summary>'+refs+'</details>':'')+teacherExtras()+
     (videos?'<details class="science-tools"><summary>Video references</summary>'+videos+'</details>':'')+
     (studentView?'<section class="science-tools"><label class="field">My personal notes<textarea id="student-personal" rows="4"></textarea></label><button class="secondary" id="save-personal">Save personal notes</button><span id="personal-status" role="status"></span></section>':'');
-  ReaderMaterials.decorate(reader,displayed,session.pageImages);
+  ReaderMaterials.decorate(reader,displayed,session.pageImages,session.pageDrawings);
   LessonMotion.mount(reader,liveReader&&!session?.isFinalNote);
   if(studentView){
     try{$('#student-personal').value=localStorage.getItem('lpn-personal-'+sessionId)||''}catch{}
@@ -133,13 +137,6 @@ function render(force=false){
   }
   if(observer){observer.disconnect();observer=null}
   if(view==='flip'&&displayed[pageIndex]?.type==='text')characterEntered(displayed[pageIndex].sceneIndex,session.scenes);
-  else if(view==='continuous'&&typeof IntersectionObserver!=='undefined'){
-    observer=new IntersectionObserver(entries=>{
-      const visible=entries.filter(e=>e.isIntersecting).sort((a,b)=>b.intersectionRatio-a.intersectionRatio)[0];
-      if(visible){pageIndex=Number(visible.target.id.replace('reader-page-',''));const p=displayed[pageIndex];speakerName(p);if(p?.type==='text')characterEntered(p.sceneIndex,session.scenes)}
-    },{threshold:[0.35,0.65]});
-    reader.querySelectorAll('.reader-card').forEach(el=>observer.observe(el));
-  }
   window.scrollTo(0,oldScroll);
 }
 function refresh(){
@@ -157,13 +154,39 @@ function showNewPages(){
   $('#new-pages-message').textContent=unseenPages+' new '+(unseenPages===1?'page':'pages')+' generated.';
   $('#new-pages').hidden=!unseenPages;
 }
-$('#flip').addEventListener('click',()=>{view='flip';lastCharacterIndex=null;hideComment();localStorage.setItem('lpn-reader-view',view);render(true)});
-$('#continuous').addEventListener('click',()=>{view='continuous';lastCharacterIndex=null;hideComment();localStorage.setItem('lpn-reader-view',view);render(true)});
+// Keep the current reading location when changing views or turning a page.
+function visiblePage(){
+  const cards=[...document.querySelectorAll('.reader-card')];
+  const line=Math.max(24,document.querySelector('.reader-tools')?.getBoundingClientRect().bottom||0)+12;
+  const card=cards.find(c=>c.getBoundingClientRect().bottom>line)||cards.at(-1);
+  return card?Number(card.id.replace('reader-page-','')):pageIndex;
+}
+function trackReadingPage(){
+  if(view!=='continuous')return;
+  pageIndex=visiblePage();const p=pages()[pageIndex];speakerName(p);
+  if(p?.type==='text')characterEntered(p.sceneIndex,session?.scenes);
+}
+let scrollFrame=0;
+window.addEventListener('scroll',()=>{
+  if(view==='continuous'&&!scrollFrame)scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;trackReadingPage()});
+},{passive:true});
+function focusPage(){
+  const card=document.getElementById('reader-page-'+pageIndex);
+  if(card)card.scrollIntoView({block:'start',behavior:'instant'});
+}
+function switchView(next){
+  if(view===next)return;
+  if(view==='continuous')pageIndex=visiblePage();
+  view=next;lastCharacterIndex=null;hideComment();localStorage.setItem('lpn-reader-view',view);
+  render(true);focusPage();
+}
+$('#flip').addEventListener('click',()=>switchView('flip'));
+$('#continuous').addEventListener('click',()=>switchView('continuous'));
 $('#narrate').addEventListener('change',e=>{narrate=e.target.checked;render(true)});
 $('#shorten').addEventListener('change',e=>{shorten=e.target.checked;render(true)});
 $('#jokes').addEventListener('change',e=>{jokes=e.target.checked;if(!jokes)hideComment();render(true)});
 $('#dismiss-comment').addEventListener('click',hideComment);
-function turn(delta){pageIndex+=delta;render(true);window.scrollTo(0,0)}
+function turn(delta){pageIndex+=delta;render(true);focusPage()}
 function latest(){pageIndex=Math.max(0,pages().length-1);unseenPages=0;showNewPages();render(true);if(view==='continuous')document.getElementById('reader-page-'+pageIndex)?.scrollIntoView({block:'start'});else window.scrollTo(0,0)}
 $('#latest').addEventListener('click',latest);$('#jump-latest').addEventListener('click',latest);
 $('#dismiss-pages').addEventListener('click',()=>{unseenPages=0;showNewPages()});

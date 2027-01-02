@@ -29,9 +29,9 @@ function paletteOptions(inherit=false){return (inherit?'<option value="">Inherit
 let recorder=null, stream=null, listening=false, queue=Promise.resolve(), segmentDone=Promise.resolve(), timer=null, busy=false, toastTimer;
 let browserRec=null, speechFailed=false;
 let localSpeech=null, localStarting=false;
-let diarizationAvailable=false;
+let diarizationAvailable=typeof Worker!=='undefined'&&typeof BrowserSpeaker!=='undefined';
 let installedSpeakerModels=[];
-const speechPreferences=read('lpn-speech-preferences', {speechModel:'base',diarization:false});
+const speechPreferences=read('lpn-speech-preferences', {speechModel:'base',onDeviceSpeakers:true});
 const notesChannel=typeof BroadcastChannel!=='undefined'?new BroadcastChannel('lpn-live'):null;
 if(notesChannel)notesChannel.onmessage=e=>{
   const m=e.data;
@@ -79,8 +79,9 @@ function showError(message){lastError=message;const box=$('#workspace-error');if
 function toast(message){const t=$('#toast');t.textContent=message;t.style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display='none',4000)}
 function persist(){try{localStorage.setItem('lpn-sessions',JSON.stringify(sessions));$('#count').textContent=sessions.length;return true}catch{toast('Storage is full. Export your notes before closing.');return false}}
 function save(session=current){if(!session)return;session.updated=new Date().toISOString();const i=sessions.findIndex(s=>s.id===session.id);if(i<0)sessions.unshift(session);else sessions[i]=session;persist()}
-function newSession(){return {id:crypto.randomUUID(),title:'Untitled lecture',created:new Date().toISOString(),updated:new Date().toISOString(),transcript:'',scenes:[],personal:'',sample:false,mode:'local',language:'auto',source:'mic',speechModel:speechPreferences.speechModel||'base',diarization:!!speechPreferences.diarization,formulaReferences:[],reviewSegments:[],...(page==='notes'&&folders.some(f=>f.id===folderFilter)?{folderId:folderFilter}:{})}}
+function newSession(){return {id:crypto.randomUUID(),title:'Untitled lecture',created:new Date().toISOString(),updated:new Date().toISOString(),transcript:'',scenes:[],personal:'',sample:false,mode:'local',language:'auto',source:'mic',speechModel:speechPreferences.speechModel||'base',diarization:speechPreferences.onDeviceSpeakers!==false,formulaReferences:[],reviewSegments:[],...(page==='notes'&&folders.some(f=>f.id===folderFilter)?{folderId:folderFilter}:{})}}
 let reviewDraft=null,reviewGroupIndex=0,finalPage=0;
+let finalReviewAll=false,finalReviewIds=[];
 let summaryEnabled=false,summaryDraft='',summaryEdited=false,finalGenerating=false;
 const groupChoices=new Map();
 function reviewEnabled(session){return session?.role!=='teacher'&&Array.isArray(session?.reviewSegments)}
@@ -93,6 +94,18 @@ function applyReview(session){
   session.transcript=LectureReview.accepted(session.reviewSegments);
   if(session===current&&$('#transcript'))$('#transcript').value=session.transcript;
   save(session);scheduleNotes(session);refreshReviewPanel(true);
+}
+function suggestedRole(session,text,speaker,uncertain=false){
+  if(uncertain)return 'pending';
+  const role=session.speakerProfiles?.[speaker]?.role;
+  if(role==='other')return 'student';
+  return LectureReview.suggest(text);
+}
+function speakerPanel(){
+  const ids=[...new Set((current.reviewSegments||[]).map(s=>s.speaker).filter(Number.isInteger))].sort((a,b)=>a-b);
+  if(!ids.length)return '';
+  return '<details class="review-details"><summary>Speaker names and roles</summary><p class="hint">Voice labels are estimates. Rename a speaker or mark their role for this session. Uncertain passages stay for review.</p>'+
+    ids.map(id=>{const p=current.speakerProfiles?.[id]||{};return '<div class="toolbar"><label class="field">Speaker '+(id+1)+' name<input data-speaker-name="'+id+'" maxlength="40" value="'+esc(p.name||'')+'" placeholder="Speaker '+(id+1)+'"></label><label class="field">Role<select data-speaker-role="'+id+'">'+[['auto','Automatic suggestion'],['presenter','Presenter'],['other','Other / side talk']].map(([v,l])=>'<option value="'+v+'" '+((p.role||'auto')===v?'selected':'')+'>'+l+'</option>').join('')+'</select></label></div>'}).join('')+'</details>';
 }
 function receiveSpeech(session,text){
   if(!text?.trim())return;
@@ -113,7 +126,7 @@ function reviewPanel(){
   const segments=current.reviewSegments||[],groups=LectureReview.groups(segments,current.reviewWordLimit||180);
   reviewGroupIndex=Math.max(0,Math.min(reviewGroupIndex,groups.length-1));
   const group=groups[reviewGroupIndex]||[],ids=encodeURIComponent(JSON.stringify(group.map(s=>s.id)));
-  return '<section class="science-tools" id="speech-review"><h2>Live speech review</h2><p class="hint">Review several passages together. Mark a group only when it has one role. Expand individual passages to split or classify mixed speech. Keep teacher explanations to add them to your notes. Exclude student doubts to leave them out. For mixed speech, click where the next speaker begins and split the passage.</p>'+
+  return '<section class="science-tools" id="speech-review"><h2>Live speech review</h2><p class="hint">Clear statements are provisionally kept. Questions, mixed voices and uncertain matches need review. Check speaker roles below and exclude any side talk. You can change decisions before generating notes.</p>'+speakerPanel()+
     '<label class="field">Words per review group<select id="review-limit">'+[80,180,300].map(n=>'<option value="'+n+'" '+((current.reviewWordLimit||180)===n?'selected':'')+'>'+n+' words</option>').join('')+'</select></label>'+
     (group.length?'<div class="review-group-nav"><button class="secondary" data-review-nav="-1" '+(reviewGroupIndex===0?'disabled':'')+'>Previous group</button><span>Group '+(reviewGroupIndex+1)+' of '+groups.length+' · '+LectureReview.pending(segments)+' passages waiting</span><button class="secondary" data-review-nav="1" '+(reviewGroupIndex>=groups.length-1?'disabled':'')+'>Next group</button></div>'+
       '<div class="review-excerpt">'+esc(group.map(s=>s.text).join('\n'))+'</div><div class="toolbar"><button class="primary" data-group-role="teacher" data-group-ids="'+ids+'">Keep group as teacher</button><button class="secondary" data-group-role="student" data-group-ids="'+ids+'">Exclude group as student</button></div>'+
@@ -138,15 +151,20 @@ function refreshReviewPanel(force=false){
 }
 function finalReviewHtml(){
   const pending=LectureReview.pending(reviewDraft);
-  const pageSize=5,total=Math.max(1,Math.ceil(reviewDraft.length/pageSize));finalPage=Math.max(0,Math.min(finalPage,total-1));
-  const visible=reviewDraft.slice(finalPage*pageSize,(finalPage+1)*pageSize);
-  return '<header class="final-review-header"><h2>Review before final notes</h2><p>For each passage, keep the teacher’s explanation or exclude a student’s doubt. Edit the text if needed.</p>'+
+  const suggested=reviewDraft.filter(s=>s.auto).length;
+  const list=finalReviewAll?reviewDraft:reviewDraft.filter(s=>finalReviewIds.includes(s.id));
+  const pageSize=5,total=Math.max(1,Math.ceil(list.length/pageSize));finalPage=Math.max(0,Math.min(finalPage,total-1));
+  const visible=list.slice(finalPage*pageSize,(finalPage+1)*pageSize);
+  return '<header class="final-review-header"><h2>Review before final notes</h2><p>Only uncertain passages need a decision. Suggestions can be wrong, so inspect all passages if needed.</p>'+
+    '<p class="hint">'+suggested+' passages have provisional automatic decisions.</p>'+
+    '<button type="button" class="secondary" data-final-filter>'+(finalReviewAll?'Show uncertain passages only':'Show all passages')+'</button>'+
     (total>1?'<div class="review-group-nav"><button class="secondary" data-final-nav="-1" '+(finalPage===0?'disabled':'')+'>Previous</button><span>Page '+(finalPage+1)+' of '+total+'</span><button class="secondary" data-final-nav="1" '+(finalPage===total-1?'disabled':'')+'>Next</button></div>':'')+'</header>'+
-    '<div class="review-list final-review-list">'+visible.map((s,i)=>'<article class="review-item final-passage" data-passage="'+esc(s.id)+'" data-role="'+esc(s.role)+'">'+
-      '<div class="passage-heading"><strong>Passage '+(finalPage*pageSize+i+1)+'</strong><span class="passage-status">'+({pending:'Needs review',teacher:'Kept',student:'Excluded'}[s.role]||'Needs review')+'</span></div>'+
+    '<div class="review-list final-review-list">'+(visible.length?'':'<p>No uncertain passages to review.</p>')+visible.map((s,i)=>'<article class="review-item final-passage" data-passage="'+esc(s.id)+'" data-role="'+esc(s.role)+'">'+
+      '<div class="passage-heading"><strong>Passage '+(finalPage*pageSize+i+1)+(Number.isInteger(s.speaker)?' · '+esc(current.speakerProfiles?.[s.speaker]?.name||'Speaker '+(s.speaker+1)):'')+'</strong><span class="passage-status">'+({pending:'Needs review',teacher:'Kept',student:'Excluded'}[s.role]||'Needs review')+'</span></div>'+
       '<div class="passage-actions" aria-label="Passage decision">'+[['teacher','Keep in notes'],['student','Exclude from notes']].map(([role,label])=>
         '<button type="button" class="secondary" data-final-choice="'+role+'" data-passage-id="'+esc(s.id)+'" aria-pressed="'+(s.role===role)+'">'+label+'</button>').join('')+'</div>'+
       '<label class="field"><span>Passage text</span><textarea rows="3" data-final-text="'+esc(s.id)+'">'+esc(s.text)+'</textarea></label>'+
+      '<div class="toolbar"><button type="button" class="secondary" data-exclude-selection="'+esc(s.id)+'">Exclude selected text</button><span class="hint">Highlight only the words to leave out.</span></div>'+
       '<details class="passage-split"><summary>Contains both speakers? Split passage</summary><p class="hint">Place the cursor where the second speaker starts in the text above, then split. Review both parts.</p>'+
       '<button type="button" class="secondary" data-split-final="'+esc(s.id)+'">Split at cursor</button></details></article>').join('')+'</div>'+
     '<footer class="final-review-footer"><p id="final-pending" role="status">'+pending+' passage(s) need a decision.</p>'+
@@ -171,7 +189,16 @@ function refreshFinalSummary(){
 }
 function openFinalReview(){
   if(listening||localSpeech||recorder||browserRec){toast('Stop capture before reviewing final notes.');return}
-  ensureReview(current);reviewDraft=structuredClone(current.reviewSegments);finalPage=0;summaryEnabled=false;summaryEdited=false;summaryDraft='';
+  ensureReview(current);reviewDraft=structuredClone(current.reviewSegments).flatMap(s=>{
+    if(s.role!=='pending'||s.uncertain||s.awaitingSpeaker)return [s];
+    const sentences=LectureCondense.sentences(s.text);
+    return sentences.length>1?sentences.map(text=>({...s,id:crypto.randomUUID(),text})):[s];
+  });finalPage=0;finalReviewAll=false;
+  for(const s of reviewDraft)if(s.role==='pending'){
+    const role=suggestedRole(current,s.text,s.speaker,!!s.uncertain);
+    if(role!=='pending'){s.role=role;s.auto=true}
+  }
+  finalReviewIds=reviewDraft.filter(s=>s.role==='pending').map(s=>s.id);summaryEnabled=false;summaryEdited=false;summaryDraft='';
   if(!reviewDraft.length){toast('Add a passage first.');return}
   $('#final-review-content').innerHTML=finalReviewHtml();updateFinalPending();$('#final-review').showModal();
 }
@@ -185,6 +212,7 @@ async function generateFinal(){
   if(generateButton){generateButton.disabled=true;generateButton.textContent='Generating…'}
   try{
   const built=LectureVisuals.build(transcript,current.scenes,current.flagDecisions||{});
+  built.scenes=LectureCondense.scenes(transcript,current.scenes,reviewDraft);
   built.scenes=await LectureMaterials.enrich(current,built.scenes);
   let summaryResult=null;
   if(summaryEnabled){
@@ -195,7 +223,7 @@ async function generateFinal(){
   current.reviewSegments=structuredClone(reviewDraft);
   current.transcript=transcript;current.scenes=built.scenes;current.flags=built.flags;
   current.finalSnapshot=structuredClone({title:current.title+' · Final',transcript,scenes:built.scenes,formulaReferences:current.formulaReferences||[],youtubeReferences:current.youtubeReferences||[],personal:current.personal});
-  const full={...newSession(),isFinalNote:true,title:current.title+' · Full notes',transcript,scenes:structuredClone(built.scenes),
+  const full={...newSession(),isFinalNote:true,title:current.title+' · Full notes',transcript,scenes:structuredClone(built.scenes),speakerProfiles:structuredClone(current.speakerProfiles||{}),
     materials:structuredClone(current.materials||[]),youtubeReferences:structuredClone(current.youtubeReferences||[]),
     formulaReferences:structuredClone(current.formulaReferences||[]),reviewSegments:structuredClone(reviewDraft)};
   save(full);
@@ -378,24 +406,38 @@ async function startLocal(){
   const segmentsByChunk=new Map(),hintsByChunk=new Map();
   const attach=id=>{
     const segment=segmentsByChunk.get(id),result=hintsByChunk.get(id);if(!segment||!result)return;
-    segment.speakerHints=result.hints;segment.speakerModel=result.label;save(session);refreshReviewPanel();segmentsByChunk.delete(id);hintsByChunk.delete(id);
+    const index=session.reviewSegments?.findIndex(s=>s.id===segment.id)??-1;
+    if(index>=0&&segment.awaitingSpeaker){
+      const aligned=SpeakerClusters.align(segment.chunks,result.windows);
+      const voices=[...new Set(result.windows.map(w=>w.speaker).filter(v=>v!==null))];
+      const uncertain=!!result.error||result.windows.some(w=>w.uncertain)||!voices.length;
+      const normalize=t=>String(t).toLowerCase().replace(/[\s\p{P}]/gu,'');
+      const canSplit=aligned.length>1&&normalize(aligned.map(a=>a.text).join(''))===normalize(segment.text);
+      const parts=(voices.length>1||uncertain)&&canSplit?aligned.map(a=>({text:a.text.trim(),speaker:a.speaker,uncertain:a.uncertain})).filter(a=>a.text):
+        [{text:segment.text,speaker:voices.length===1?voices[0]:null,uncertain:uncertain||voices.length>1}];
+      const replacement=parts.map(p=>({...LectureReview.segment(p.text),speaker:p.speaker,uncertain:p.uncertain,role:suggestedRole(session,p.text,p.speaker,p.uncertain),auto:true}));
+      session.reviewSegments.splice(index,1,...replacement);applyReview(session);
+    }
+    segmentsByChunk.delete(id);hintsByChunk.delete(id);
   };
   const capture=new LocalSpeech({
     diarize:!!(session.diarization&&diarizationAvailable&&session.role!=='teacher'),
     onSpeaker:(id,hints,error,label)=>{
-      if(error){captureStatus('Speaker hints unavailable. Transcription continues.');return}
-      hintsByChunk.set(id,{hints,label});attach(id);
+      if(error)captureStatus('Voice matching unavailable. Review unlabelled speech; transcription continues.');
+      hintsByChunk.set(id,{windows:hints||[],error,label});attach(id);
     },
     onStatus:captureStatus,
     onLevel:level=>{if($('#audio-level'))$('#audio-level').value=Math.min(1,level*5)},
-    onText:(text,id)=>{
+    onText:(text,id,chunks)=>{
       if(session.role==='teacher'){
         const command=TeacherTools.command(text);
         if(command){(session.board||=[]).push(command);session.approved=false;save(session);if(current===session&&$('#teacher-board'))$('#teacher-board').outerHTML=teacherBoard();return}
       }
       if(session.role==='teacher')session.approved=false;
       const segment=receiveSpeech(session,text);
-      if(segment&&session.diarization&&diarizationAvailable){segmentsByChunk.set(id,segment);attach(id)}
+      if(segment&&session.diarization&&diarizationAvailable){
+        segment.awaitingSpeaker=true;segment.chunks=chunks||[];segmentsByChunk.set(id,segment);attach(id);
+      }else if(segment){segment.role=suggestedRole(session,text,null);segment.auto=true;applyReview(session)}
     },
     onError:message=>showError(message),
     onEnded:()=>{if(localSpeech===capture)stopLocal()}
@@ -510,7 +552,7 @@ async function generate(session=current,auto=false){
       result=await res.json();if(!res.ok)throw Error(result.error);
     }else{
       const built=LectureVisuals.build(session.transcript,session.scenes,session.flagDecisions||{});
-      result={title:session.title,scenes:built.scenes,flags:built.flags};
+      result={title:session.title,scenes:LectureCondense.scenes(session.transcript,session.scenes,session.reviewSegments||[]),flags:built.flags};
     }
     if(!Array.isArray(result.scenes))throw Error('Invalid notes response');
     if(auto&&session.edited&&session.mode==='openai')return;
@@ -629,10 +671,13 @@ document.addEventListener('click',async e=>{
   if(el.dataset.finalNav!==undefined&&reviewDraft){
     finalPage+=Number(el.dataset.finalNav);$('#final-review-content').innerHTML=finalReviewHtml();updateFinalPending();return;
   }
+  if(el.hasAttribute('data-final-filter')&&reviewDraft){
+    finalReviewAll=!finalReviewAll;finalPage=0;$('#final-review-content').innerHTML=finalReviewHtml();updateFinalPending();return;
+  }
   if(el.dataset.finalChoice&&reviewDraft){
     const s=reviewDraft.find(s=>s.id===el.dataset.passageId);
     if(!s||!['teacher','student'].includes(el.dataset.finalChoice))return;
-    s.role=el.dataset.finalChoice;
+    s.role=el.dataset.finalChoice;s.auto=false;
     const card=el.closest('.final-passage');
     if(card){
       card.dataset.role=s.role;
@@ -648,7 +693,7 @@ document.addEventListener('click',async e=>{
   }
   if(el.dataset.liveRole&&reviewEnabled(current)){
     const s=current.reviewSegments.find(s=>s.id===el.dataset.segment);if(!s)return;
-    s.role=el.dataset.liveRole;applyReview(current);return;
+    s.role=el.dataset.liveRole;s.auto=false;applyReview(current);return;
   }
   if(el.dataset.splitLive&&reviewEnabled(current)){
     const i=current.reviewSegments.findIndex(s=>s.id===el.dataset.splitLive);
@@ -663,7 +708,14 @@ document.addEventListener('click',async e=>{
     if(i<0||!area)return;
     const parts=LectureReview.split(reviewDraft[i],area.selectionStart);
     if(!parts){toast('Place the cursor between two parts of the passage.');return}
-    reviewDraft.splice(i,1,...parts);refreshFinalSummary();$('#final-review-content').innerHTML=finalReviewHtml();updateFinalPending();return;
+    reviewDraft.splice(i,1,...parts);finalReviewIds.push(...parts.map(p=>p.id));refreshFinalSummary();$('#final-review-content').innerHTML=finalReviewHtml();updateFinalPending();return;
+  }
+  if(el.dataset.excludeSelection&&reviewDraft){
+    const i=reviewDraft.findIndex(s=>s.id===el.dataset.excludeSelection),area=el.closest('.review-item')?.querySelector('textarea');
+    if(i<0||!area)return;
+    const parts=LectureReview.excludeSelection(reviewDraft[i],area.selectionStart,area.selectionEnd);
+    if(!parts){toast('Highlight the words to exclude first.');return}
+    reviewDraft.splice(i,1,...parts);finalReviewIds.push(...parts.map(p=>p.id));refreshFinalSummary();$('#final-review-content').innerHTML=finalReviewHtml();updateFinalPending();return;
   }
   if(el.dataset.reviewQuestion!==undefined&&current?.role==='teacher'){
     current.questions[Number(el.dataset.reviewQuestion)].status='Reviewed';save();$('#teacher-board').outerHTML=teacherBoard();return;
@@ -896,6 +948,13 @@ window.addEventListener('storage',e=>{
 });
 render();
 document.addEventListener('change',e=>{
+  const name=e.target.dataset.speakerName,role=e.target.dataset.speakerRole;
+  if(current&&(name!==undefined||role!==undefined)){
+    const id=Number(name??role);current.speakerProfiles||={};const p=current.speakerProfiles[id]||={};
+    if(name!==undefined)p.name=e.target.value.trim();else p.role=e.target.value;
+    if(role!==undefined){for(const s of current.reviewSegments||[])if(s.speaker===id&&s.auto)s.role=suggestedRole(current,s.text,id,s.uncertain);applyReview(current)}
+    else save(current);
+  }
   if(e.target.id!=='include-summary')return;
   summaryEnabled=e.target.checked;
   if(summaryEnabled)refreshFinalSummary();
@@ -904,7 +963,6 @@ document.addEventListener('change',e=>{
 document.addEventListener('input',e=>{if(e.target.id==='summary-draft'){summaryDraft=e.target.value;summaryEdited=true}});
 fetch('/api/status').then(r=>r.json()).then(data=>{
   configured=!!data.configured;
-  diarizationAvailable=!!data.diarization;
   installedSpeakerModels=Array.isArray(data.speakerModels)?data.speakerModels:[];
   if(page==='workspace'&&!recorder&&!browserRec&&!localSpeech&&!listening)render();
 }).catch(()=>{});

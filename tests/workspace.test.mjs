@@ -34,7 +34,7 @@ function workspace() {
   vm.runInContext(fs.readFileSync(new URL('../public/visuals.js', import.meta.url), 'utf8'), context);
   vm.runInContext(fs.readFileSync(new URL('../public/lecture-review.js', import.meta.url), 'utf8'), context);
   vm.runInContext(fs.readFileSync(new URL('../public/story.js', import.meta.url), 'utf8'), context);
-  for(const file of ['speech-preferences.js','materials.js','materials-ui.js','lesson-motion.js']){
+  for(const file of ['speech-preferences.js','materials.js','materials-ui.js','lesson-motion.js','lecture-condense.js']){
     vm.runInContext(fs.readFileSync(new URL('../public/'+file, import.meta.url), 'utf8'), context);
   }
   vm.runInContext(fs.readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'), context);
@@ -43,7 +43,7 @@ function workspace() {
 
 test('final review shows explicit decisions and puts optional summary below generation',()=>{
   const app=workspace();
-  app.run("reviewDraft=[{id:'a',text:'Water evaporates.',role:'pending'}]");
+  app.run("reviewDraft=[{id:'a',text:'Water evaporates.',role:'pending'}];finalReviewIds=['a']");
   const html=app.run('finalReviewHtml()');
   assert.match(html,/Keep in notes/);
   assert.match(html,/Exclude from notes/);
@@ -147,8 +147,7 @@ test('local outline uses provided text', async () => {
   const app = workspace();
   await app.run("(async()=>{current=newSession();current.transcript='Water warms. Vapor rises.';await generate()})()");
   const saved = JSON.parse(app.storage.get('lpn-sessions'));
-  assert.equal(saved[0].scenes[0].explanation, 'Water warms.');
-  assert.equal(saved[0].scenes[1].explanation, 'Vapor rises.');
+  assert.equal(saved[0].scenes[0].explanation, 'Water warms. Vapor rises.');
 });
 
 test('storyboard excludes greetings and retains grounded visuals', () => {

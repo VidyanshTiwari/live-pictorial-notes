@@ -27,3 +27,13 @@ test('long sessions group pending passages without losing originals or changing 
   assert.equal(LectureReview.decide(segments,ids,'student'),0);
   assert.equal(LectureReview.pending(segments),150-ids.length);
 });
+
+test('excluding selected words preserves the surrounding decisions and original text',()=>{
+  const s=LectureReview.segment('Heat causes evaporation. Can you hear me? Vapor rises.');s.role='teacher';
+  const start=s.text.indexOf('Can'),end=s.text.indexOf(' Vapor');
+  const parts=LectureReview.excludeSelection(s,start,end);
+  assert.deepEqual(parts.map(p=>p.role),['teacher','student','teacher']);
+  assert.equal(LectureReview.accepted(parts),'Heat causes evaporation.\nVapor rises.');
+  assert.equal(s.role,'teacher');assert.match(s.text,/Can you hear me/);
+  assert.equal(LectureReview.excludeSelection(s,start,start),null);
+});

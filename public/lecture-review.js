@@ -17,7 +17,7 @@ globalThis.LectureReview=(()=>{
   function decide(segments,ids,role){
     if(!['teacher','student'].includes(role))return 0;
     const selected=new Set(ids);let count=0;
-    for(const s of segments||[])if(s.role==='pending'&&selected.has(s.id)){s.role=role;count++}
+    for(const s of segments||[])if(s.role==='pending'&&selected.has(s.id)){s.role=role;s.auto=false;count++}
     return count;
   }
   function split(s,position){
@@ -25,5 +25,17 @@ globalThis.LectureReview=(()=>{
     const left=text.slice(0,at).trim(),right=text.slice(at).trim();
     return left&&right?[segment(left),segment(right)]:null;
   }
-  return {segment,accepted,pending,groups,decide,split};
+  function excludeSelection(s,start,end){
+    const a=Math.max(0,Math.min(s.text.length,start)),b=Math.max(a,Math.min(s.text.length,end));
+    if(!s.text.slice(a,b).trim())return null;
+    return [[s.text.slice(0,a),s.role],[s.text.slice(a,b),'student'],[s.text.slice(b),s.role]]
+      .filter(([text])=>text.trim()).map(([text,role])=>({...segment(text),role}));
+  }
+  function suggest(text){
+    const t=String(text||'').trim();
+    if(/^(?:can you hear me|is (?:my |the )?mic(?:rophone)? (?:on|working)|let me share (?:my |the )?screen|thank you everyone|thanks everyone|good morning|good afternoon|क्या (?:आप|आपको).*(?:सुन|आवाज)|धन्यवाद सभी)[.!?। ]*$/iu.test(t))return 'student';
+    if(/[?？]|^(?:why|how|what|when|could you|can you|क्या|क्यों|कैसे|कब)(?:\s|$)/iu.test(t))return 'pending';
+    return t?'teacher':'pending';
+  }
+  return {segment,accepted,pending,groups,decide,split,excludeSelection,suggest};
 })();

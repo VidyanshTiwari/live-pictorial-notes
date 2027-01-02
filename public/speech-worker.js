@@ -21,11 +21,11 @@ self.onmessage=e=>{queue=queue.then(async()=>{
       self.postMessage({type:'ready'});
     }else if(m.type==='transcribe'){
       if(!transcriber)throw Error('Speech model is not ready.');
-      const options={task:'transcribe',return_timestamps:false};
+      const options={task:'transcribe',return_timestamps:true};
       if(m.language==='en-IN')options.language='english';
       if(m.language==='hi-IN')options.language='hindi';
       const result=await transcriber(m.audio,options);
-      self.postMessage({type:'result',id:m.id,text:result.text||''});
+      self.postMessage({type:'result',id:m.id,text:result.text||'',chunks:result.chunks||[]});
     }
   }catch(error){self.postMessage({type:'error',id:m.id,message:error.message||String(error)})}
 });};

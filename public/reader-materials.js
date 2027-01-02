@@ -38,12 +38,13 @@ globalThis.ReaderMaterials=(()=>{
     change(dest);target.updated=new Date().toISOString();
     localStorage.setItem('lpn-sessions',JSON.stringify(all));context.refresh();
   }
-  async function attach(file){
+  async function attach(file,drawn=false){
     const page=context.page();if(!page){alert('Add a page first.');return}
     if(file.size>25*1024*1024){alert('Choose an image under 25 MB.');return}
     try{
       const id=crypto.randomUUID();await LectureMaterials.put({id,blob:file});
-      update(dest=>{dest.pageImages||={};(dest.pageImages[page.key]||=[]).push(id)});
+      update(dest=>{dest.pageImages||={};(dest.pageImages[page.key]||=[]).push(id);
+        if(drawn){dest.pageDrawings||={};dest.pageDrawings[id]=true}});
     }catch(err){alert('Could not attach image: '+err.message)}
   }
   function pageDialog(){
@@ -72,15 +73,38 @@ globalThis.ReaderMaterials=(()=>{
     canvas.onpointerup=canvas.onpointercancel=()=>{drawing=false};
     dialog.querySelector('[data-clear]').onclick=clear;
     dialog.querySelector('[data-close]').onclick=()=>dialog.close();
-    dialog.querySelector('[data-save-drawing]').onclick=()=>canvas.toBlob(async blob=>{if(blob){await attach(blob);dialog.close()}},'image/png');
+    dialog.querySelector('[data-save-drawing]').onclick=()=>canvas.toBlob(async blob=>{if(blob){await attach(blob,true);dialog.close()}},'image/png');
     dialog.showModal();
   }
-  function decorate(root,pages,images){
+  let removed=null,undoBar=null;
+  function remove(key,id,position,drawn){
+    if(!confirm(drawn?'Delete this diagram from the note?':'Delete this image or diagram from the note?'))return;
+    try{
+      update(dest=>{const list=dest.pageImages?.[key];if(list)dest.pageImages[key]=list.filter(x=>x!==id)});
+      removed={key,id,position,drawn};
+      if(!undoBar){undoBar=document.createElement('div');undoBar.className='attachment-undo';undoBar.setAttribute('role','status');document.querySelector('.reader-material-tools').after(undoBar)}
+      undoBar.innerHTML=esc(drawn?'Diagram removed.':'Attachment removed.')+' <button class="secondary" type="button">Undo</button>';
+      undoBar.hidden=false;
+      undoBar.querySelector('button').onclick=()=>{
+        if(!removed)return;const r=removed;
+        try{update(dest=>{dest.pageImages||={};const list=(dest.pageImages[r.key]||=[]);if(!list.includes(r.id))list.splice(Math.min(r.position,list.length),0,r.id)});
+          removed=null;undoBar.hidden=true;
+        }catch(err){alert(err.message)}
+      };
+    }catch(err){alert(err.message)}
+  }
+  function decorate(root,pages,images,drawings={}){
     root.querySelectorAll('.reader-card').forEach(card=>{
       const i=Number(card.id.replace('reader-page-','')),ids=images?.[pages[i]?.key]||[];
-      for(const id of ids){
+      for(const [position,id] of ids.entries()){
+        const figure=document.createElement('figure');figure.className='note-attachment';card.append(figure);
         const img=document.createElement('img');img.className='attached-note-image';img.alt='Attached note image';
-        card.append(img);
+        figure.append(img);
+        if(!context.student){
+          const button=document.createElement('button');button.type='button';button.className='secondary';
+          button.textContent=drawings[id]?'Delete diagram':'Delete image or diagram';
+          button.onclick=()=>remove(pages[i].key,id,position,!!drawings[id]);figure.append(button);
+        }
         LectureMaterials.get(id).then(file=>{
           if(!file?.blob){img.alt='Image unavailable on this device';return}
           const url=URL.createObjectURL(file.blob);
