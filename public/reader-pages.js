@@ -42,5 +42,14 @@ globalThis.ReaderPages=(()=>{
       return pages;
     });
   }
-  return {chunks,hasFormula,title,build};
+  function visible(pages,deleted=[]){
+    const hidden=new Set(deleted);
+    return pages.filter(page=>!hidden.has(page.key));
+  }
+  function setDeleted(deleted,key,remove=true){
+    const keys=new Set(deleted||[]);
+    if(remove)keys.add(key);else keys.delete(key);
+    return [...keys];
+  }
+  return {chunks,hasFormula,title,build,visible,setDeleted};
 })();

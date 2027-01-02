@@ -19,7 +19,7 @@ function load(){
 }
 function pages(){
   const generated=ReaderPages.build(session?.scenes||[]);
-  return generated.concat((session?.customPages||[]).map(p=>({type:'custom',key:'custom:'+p.id,scene:{heading:p.title,explanation:p.text}})));
+  return ReaderPages.visible(generated.concat((session?.customPages||[]).map(p=>({type:'custom',key:'custom:'+p.id,scene:{heading:p.title,explanation:p.text}}))),session?.deletedPageKeys);
 }
 function liveReviewPrompt(){
   if(finalView||studentView||session?.role==='teacher'||!channel)return '';
@@ -82,8 +82,11 @@ function characterEntered(index,displayed){
   $('#dock-content').innerHTML='<div class="dock-name">'+esc(actor.name)+'</div>'+LectureVisuals.speaker(bridge.joke,actor);
   $('#character-dock').hidden=false;dockTimer=setTimeout(hideComment,10000);
 }
+function slideAction(p){
+  return studentView?'':'<div class="slide-actions"><button class="secondary" type="button" data-delete-slide="'+esc(p.key)+'">Delete slide</button></div>';
+}
 function card(p,i){
-  if(p.type==='custom')return '<article class="reader-card" id="reader-page-'+i+'"><span class="tag">Your page</span><h2>'+esc(p.scene.heading)+'</h2><p class="reader-explanation">'+esc(p.scene.explanation)+'</p></article>';
+  if(p.type==='custom')return '<article class="reader-card" id="reader-page-'+i+'"><span class="tag">Your page</span><h2>'+esc(p.scene.heading)+'</h2><p class="reader-explanation">'+esc(p.scene.explanation)+'</p>'+slideAction(p)+'</article>';
   const s=p.scene,actorIndex=p.sceneIndex;
   const content=p.type==='visual'
     ?(s.kind?LectureVisuals.draw(s):'')+(globalThis.ScienceNotes?.html(s.explanation,formulaReview)||'')+
@@ -95,7 +98,7 @@ function card(p,i){
     '<h2>'+esc(ReaderPages.title(s))+'</h2>'+content+(p.type==='text'&&p.key.endsWith(':text:0')?ReaderMaterials.studyBox(s):'')+
     (s.sources?.length?'<details class="source-words"><summary>Show original transcript passages</summary>'+s.sources.map(src=>'<p>'+
       (Number.isInteger(src.speaker)?'<strong>'+esc(session?.speakerProfiles?.[src.speaker]?.name||'Speaker '+(src.speaker+1))+'</strong> · ':'')+esc(src.text)+'</p>').join('')+'</details>':'')+
-    (!studentView?'<details class="reader-edit"><summary>Edit subtopic explanation</summary><label class="field">Full subtopic<textarea rows="5" data-edit="'+actorIndex+'">'+esc(s.explanation)+'</textarea></label><button class="primary" data-save="'+actorIndex+'">Save explanation</button><span class="hint" data-message="'+actorIndex+'"></span></details>':'')+'</article>';
+    (!studentView?'<details class="reader-edit"><summary>Edit subtopic explanation</summary><label class="field">Full subtopic<textarea rows="5" data-edit="'+actorIndex+'">'+esc(s.explanation)+'</textarea></label><button class="primary" data-save="'+actorIndex+'">Save explanation</button><span class="hint" data-message="'+actorIndex+'"></span></details>':'')+slideAction(p)+'</article>';
 }
 function render(force=false){
   if($('#summarize-note')){
@@ -105,6 +108,9 @@ function render(force=false){
   }
   if(!force&&document.activeElement?.matches('textarea,input,select'))return;
   document.body.classList.toggle('flip-reader',view==='flip');
+  lastDeletedSlide=session?.deletedPageKeys?.at(-1)||null;
+  const slideStatus=$('#slide-status');slideStatus.hidden=!lastDeletedSlide||studentView;
+  if(lastDeletedSlide)slideStatus.querySelector('span').textContent='Deleted slides are hidden. Undo the most recent deletion.';
   const displayed=pages(),displayCount=displayed.length;
   pageIndex=Math.max(0,Math.min(pageIndex,displayCount-1));
   $('#reader-title').textContent=session?.title||'Lecture notes';
@@ -123,7 +129,7 @@ function render(force=false){
   }else{
     const p=displayed[pageIndex];if(p)html=card(p,pageIndex);
   }
-  if(!html)html='<p class="notice">Waiting for lecture content. Start the microphone in the lecture workspace or add a transcript.</p>';
+  if(!html)html='<p class="notice">'+(session.deletedPageKeys?.length?'No visible slides remain. Use Undo to restore the last deleted slide.':'Waiting for lecture content. Start the microphone in the lecture workspace or add a transcript.')+'</p>';
   const refs=(session.formulaReferences||[]).map(r=>'<p><b>'+esc(r.title)+' · '+esc(r.formula)+'</b> <a href="https://pubchem.ncbi.nlm.nih.gov/compound/'+Number(r.cid)+'" target="_blank" rel="noopener">PubChem</a></p>').join('');
   const videos=(session.youtubeReferences||[]).map(url=>LectureMaterials.youtube(url)).filter(Boolean).map(url=>'<p><a href="'+esc(url)+'" target="_blank" rel="noopener">'+esc(url)+'</a></p>').join('');
   reader.innerHTML=liveReviewPrompt()+html+(refs?'<details class="science-tools"><summary>Added scientific references</summary>'+refs+'</details>':'')+teacherExtras()+
@@ -142,7 +148,7 @@ function render(force=false){
 function refresh(){
   const old=pages(),key=old[pageIndex]?.key;
   load();
-  const next=JSON.stringify([session?.scenes,session?.title,session?.formulaReferences,session?.board,session?.approved,session?.reviewSegments,session?.customPages,session?.pageImages]);
+  const next=JSON.stringify([session?.scenes,session?.title,session?.formulaReferences,session?.board,session?.approved,session?.reviewSegments,session?.customPages,session?.pageImages,session?.deletedPageKeys]);
   if(next!==signature){
     signature=next;const updated=pages();
     const matched=updated.findIndex(p=>p.key===key);if(matched>=0)pageIndex=matched;
@@ -192,6 +198,35 @@ $('#latest').addEventListener('click',latest);$('#jump-latest').addEventListener
 $('#dismiss-pages').addEventListener('click',()=>{unseenPages=0;showNewPages()});
 $('#prev').addEventListener('click',()=>turn(-1));$('#next').addEventListener('click',()=>turn(1));
 document.addEventListener('keydown',e=>{if(view!=='flip'||e.target.matches('textarea,input,button'))return;if(e.key==='ArrowLeft')turn(-1);if(e.key==='ArrowRight')turn(1)});
+let lastDeletedSlide=null;
+function changeSlide(key,remove){
+  const all=readSessions(),target=all.find(s=>s.id===sessionId);
+  const dest=finalView?(target?.finalSnapshot||target):target;
+  if(!dest)throw Error('Note not found.');
+  dest.deletedPageKeys=ReaderPages.setDeleted(dest.deletedPageKeys,key,remove);
+  target.updated=new Date().toISOString();
+  localStorage.setItem('lpn-sessions',JSON.stringify(all));
+  load();render(true);
+}
+document.addEventListener('click',e=>{
+  const del=e.target.closest('[data-delete-slide]');
+  if(del&&!studentView){
+    const key=del.dataset.deleteSlide;
+    if(!confirm('Delete this slide from the notes? The original transcript will remain.'))return;
+    try{
+      changeSlide(key,true);lastDeletedSlide=key;
+      const status=$('#slide-status');status.hidden=false;
+      status.querySelector('span').textContent='Slide deleted.';
+      if(view==='flip'&&pages().length)focusPage();
+    }catch{alert('Could not delete the slide. Check device storage.')}
+    return;
+  }
+  if(e.target.closest('#undo-slide')&&lastDeletedSlide&&!studentView){
+    try{changeSlide(lastDeletedSlide,false)}
+    catch{alert('Could not restore the slide.')}
+    return;
+  }
+});
 document.addEventListener('click',e=>{
   const choice=e.target.closest('[data-review-choice]');
   if(choice&&channel){

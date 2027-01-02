@@ -35,3 +35,11 @@ test('audio downsampling and overlap removal preserve signal and text',()=>{
   assert.equal(run(`LocalSpeech.removeOverlap('water absorbs heat','absorbs heat and rises')`),'and rises');
   assert.equal(run(`LocalSpeech.removeOverlap('water absorbs heat','heat causes motion')`),'heat causes motion');
 });
+
+test('deleted slides are hidden independently and can be restored',()=>{
+  const pages=[{key:'a:visual'},{key:'a:text:0'},{key:'custom:b'}];
+  ctx.pages=pages;
+  assert.equal(run("ReaderPages.visible(pages,ReaderPages.setDeleted([], 'a:visual')).length"),2);
+  assert.equal(run("ReaderPages.visible(pages,ReaderPages.setDeleted(['a:visual'], 'a:visual',false)).length"),3);
+  assert.equal(pages.length,3);
+});

@@ -22,8 +22,8 @@
   <script src="/visuals.js?v=rig1" defer></script>
   <script src="/lesson-motion.js?v=1" defer></script>
   <script src="/story.js" defer></script>
-  <script src="/reader-pages.js" defer></script>
-  <script src="/notes.js?v=motion1" defer></script>
+  <script src="/reader-pages.js?v=slides2" defer></script>
+  <script src="/notes.js?v=slides2" defer></script>
   <script src="/reader-summary.js" defer></script>
 </head>
 <body class="reader-body">
@@ -45,6 +45,7 @@
     <div><span class="summary-kicker">OPTIONAL STUDY TOOL</span><h2>Need a shorter version?</h2><p>Create an editable summary as a separate note. Your full notes stay unchanged.</p></div>
     <button class="summary-action" id="summarize-note" type="button">Summarize notes</button>
   </section>
+  <aside id="slide-status" class="attachment-undo" role="status" hidden><span></span> <button id="undo-slide" class="secondary" type="button">Undo</button></aside>
   <main id="reader" class="reader" aria-live="polite"></main>
   <dialog id="summary-dialog" class="review-dialog">
     <form id="summary-form">

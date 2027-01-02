@@ -934,6 +934,7 @@ window.addEventListener('storage',e=>{
   if(e.key!=='lpn-sessions'||!current)return;
   const incoming=read('lpn-sessions',[]).find(s=>s.id===current.id);
   if(!incoming)return;
+  current.deletedPageKeys=incoming.deletedPageKeys||[];
   current.customPages=incoming.customPages||[];
   current.pageImages=incoming.pageImages||{};
   if(incoming.finalSnapshot)current.finalSnapshot=incoming.finalSnapshot;
