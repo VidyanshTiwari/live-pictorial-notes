@@ -347,7 +347,7 @@ function workspace(){return '<div class="row"><div><div class="eyebrow">NOTE-TAK
   '<div class="toolbar capture-controls"><button class="primary" id="record" data-action="record">'+icon('mic')+' Start capture</button><button class="secondary" id="stop" data-action="stop" disabled>'+icon('stop')+' Stop</button></div>'+
   '<label class="field">Session title<input id="title" value="'+esc(current.title)+'"></label>'+
   '<div class="workspace-grid"><section class="panel"><h2>Live transcript</h2><div class="row"><span class="status" id="record-status">Not Started</span></div>'+
-  '<label class="field">Note-taking mode<select id="mode"><option value="local" '+(current.mode==='local'?'selected':'')+'>On-device speech</option><option value="free" '+(!current.mode||current.mode==='free'?'selected':'')+'>Browser speech service</option><option value="openai" '+(current.mode==='openai'?'selected':'')+' '+(!configured?'disabled':'')+'>OpenAI API (paid)</option></select></label>'+
+  '<p class="hint">On-device speech · Audio stays in this browser. Model files are downloaded on first use.</p>'+
     (current.mode==='local'?'<label class="field">Audio source<select id="source"><option value="mic" '+(current.source!=='tab'?'selected':'')+'>Microphone / nearby speaker</option><option value="tab" '+(current.source==='tab'?'selected':'')+'>One shared browser tab (e.g. Meet)</option></select></label><p class="hint" id="source-help">'+(current.source==='tab'?'Click Start capture, then select the meeting tab in the browser dialog and check Share tab audio. This website cannot list or select tabs itself.':'Uses your microphone. To capture a meeting playing in another tab directly, choose One shared browser tab.')+'</p>':'')+
   (current.mode!=='openai'?'<label class="field">Speech language<select id="language"><option value="auto" '+(current.language==='auto'?'selected':'')+'>Auto detect / mixed</option><option value="en-IN" '+(current.language==='en-IN'?'selected':'')+'>English (India)</option><option value="hi-IN" '+(current.language==='hi-IN'?'selected':'')+'>Hindi (India)</option></select></label>'+
     (current.mode==='local'?'<p class="hint">The first start downloads a speech model. Audio is transcribed on this device. For a lecture playing on this computer, choose shared tab audio and enable Share tab audio. <a href="/speech-check.html" target="_blank" rel="noopener">Check speech engine</a>.</p>':'<p class="hint">Browser speech mode uses the microphone and may send audio to your browser’s speech service.</p>'):'')+
@@ -389,6 +389,7 @@ async function startMic(){
   if(current.role!=='teacher'&&!reviewEnabled(current)){
     ensureReview(current);current.previousDraft=structuredClone(current.scenes||[]);applyReview(current);render();
   }
+  if(current.mode!=='local'){current.mode='local';save(current)}
   if(current.mode==='local'){await startLocal();return}
   if(current.mode!=='openai'){startBrowserSpeech();return}
   if(!configured){toast('OpenAI mode requires a configured local API key. Free local transcription is available.');return}
@@ -408,7 +409,7 @@ async function startLocal(){
     const segment=segmentsByChunk.get(id),result=hintsByChunk.get(id);if(!segment||!result)return;
     const index=session.reviewSegments?.findIndex(s=>s.id===segment.id)??-1;
     if(index>=0&&segment.awaitingSpeaker){
-      const aligned=SpeakerClusters.align(segment.chunks,result.windows);
+      const aligned=SpeakerClusters.groupAligned(SpeakerClusters.align(segment.chunks,result.windows));
       const voices=[...new Set(result.windows.map(w=>w.speaker).filter(v=>v!==null))];
       const uncertain=!!result.error||result.windows.some(w=>w.uncertain)||!voices.length;
       const normalize=t=>String(t).toLowerCase().replace(/[\s\p{P}]/gu,'');
@@ -578,7 +579,7 @@ const demo={
 function openSession(session,trigger){
   if(recorder||browserRec||localSpeech||listening){toast('Stop audio capture first.');return}
   const open=()=>{
-    lastError='';current=session;page='workspace';render();
+    lastError='';current=session;current.mode='local';page='workspace';render();
     if(!session.isFinalNote&&session.mode!=='openai'&&!session.edited&&session.transcript&&!session.scenes.some(s=>s.conceptKey))generate(session,true);
   };
   if(globalThis.NoteTransitions)NoteTransitions.open(open,trigger);else open();

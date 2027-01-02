@@ -16,7 +16,7 @@ globalThis.SpeakerClusters=(()=>{
   }
   function align(chunks,windows){
     return (chunks||[]).map(c=>{
-      const [start,end]=c.timestamp||[],weights=new Map();let uncertain=false;
+      const [start,end]=c.timestamp||[],weights=new Map();let uncertain=!!c.uncertain;
       if(!Number.isFinite(start)||!Number.isFinite(end))return {text:c.text,speaker:null,uncertain:true};
       for(const w of windows){const overlap=Math.max(0,Math.min(end,w.end)-Math.max(start,w.start));if(!overlap)continue;
         if(w.uncertain||w.speaker===null)uncertain=true;
@@ -26,5 +26,21 @@ globalThis.SpeakerClusters=(()=>{
       return {text:c.text,speaker:ranked[0]?.[0]??null,uncertain:uncertain||!ranked.length||!!ranked[1],start,end};
     });
   }
-  return {cosine,assign,align};
+  function groupAligned(parts){
+    const smoothed=parts.map(p=>({...p}));
+    for(let i=1;i<smoothed.length-1;i++){
+      const p=smoothed[i],before=smoothed[i-1],after=smoothed[i+1];
+      if(p.uncertain&&before.speaker!==null&&before.speaker===after.speaker&&p.speaker!==before.speaker){
+        p.speaker=before.speaker;
+      }
+    }
+    const groups=[];
+    for(const p of smoothed){
+      const last=groups.at(-1);
+      if(last&&last.speaker===p.speaker){last.text+=p.text;last.uncertain=last.uncertain||p.uncertain}
+      else groups.push({...p});
+    }
+    return groups;
+  }
+  return {cosine,assign,align,groupAligned};
 })();

@@ -1,6 +1,6 @@
 globalThis.BrowserSpeaker=class BrowserSpeaker{
   constructor(){
-    this.worker=new Worker('/speaker-worker.js',{type:'module'});this.requests=new Map();this.id=0;
+    this.worker=new Worker('/speaker-worker.js?v=words1',{type:'module'});this.requests=new Map();this.id=0;
     this.worker.onmessage=({data})=>{
       const p=this.requests.get(data.id);if(!p)return;
       clearTimeout(p.timer);this.requests.delete(data.id);

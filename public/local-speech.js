@@ -26,6 +26,26 @@ globalThis.LocalSpeech=class LocalSpeech {
     }
     return current;
   }
+  static trimOverlap(previous,current,chunks){
+    const text=LocalSpeech.removeOverlap(previous,current);
+    if(text===current)return {text,chunks};
+    const original=String(current).trim().split(/\s+/),remaining=text.split(/\s+/);
+    const removed=original.length-remaining.length;
+    if(removed<=0||!Array.isArray(chunks))return {text,chunks:null};
+    let left=removed;
+    const trimmed=[];
+    for(const chunk of chunks){
+      const tokens=[...String(chunk.text||'').matchAll(/\S+/g)];
+      if(!tokens.length)continue;
+      if(left>=tokens.length){left-=tokens.length;continue}
+      if(left>0){
+        const start=tokens[left].index;
+        trimmed.push({...chunk,text:String(chunk.text).slice(start),uncertain:true});left=0;
+      }else trimmed.push(chunk);
+    }
+    const norm=t=>String(t).toLowerCase().replace(/[\s\p{P}]/gu,'');
+    return {text,chunks:!left&&norm(trimmed.map(c=>c.text).join(''))===norm(text)?trimmed:null};
+  }
   constructor({onText,onStatus,onError,onEnded,onLevel,diarize=false,onSpeaker}){
     Object.assign(this,{onText,onStatus,onError,onEnded,onLevel,diarize,onSpeaker});
     this.analyses=new Set();
@@ -48,7 +68,7 @@ globalThis.LocalSpeech=class LocalSpeech {
       }
       this.stream.getTracks().forEach(t=>t.addEventListener('ended',()=>{if(!this.stopping)this.onEnded?.()}));
       this.onStatus('Loading the free speech model. The first download can take a while.');
-      this.worker=new Worker('/speech-worker.js',{type:'module'});
+      this.worker=new Worker('/speech-worker.js?v=words1',{type:'module'});
       await new Promise((resolve,reject)=>{
         this.worker.onmessage=e=>{
           const m=e.data;
@@ -120,8 +140,8 @@ globalThis.LocalSpeech=class LocalSpeech {
     if(m.type!=='result'&&m.type!=='error')return;
     const pending=this.pending.get(m.id);
     if(m.type==='result'&&m.text.trim()){
-      const text=pending?.hadOverlap?LocalSpeech.removeOverlap(this.lastText||'',m.text.trim()):m.text.trim();
-      this.lastText=m.text.trim();if(text)this.onText(text,m.id,pending?.hadOverlap?null:m.chunks);
+      const result=pending?.hadOverlap?LocalSpeech.trimOverlap(this.lastText||'',m.text.trim(),m.chunks):{text:m.text.trim(),chunks:m.chunks};
+      this.lastText=m.text.trim();if(result.text)this.onText(result.text,m.id,result.chunks);
     }
     if(m.type==='error')this.onError('Local transcription failed: '+m.message);
     if(pending){pending.done();this.pending.delete(m.id)}
